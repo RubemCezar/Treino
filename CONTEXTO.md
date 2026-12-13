@@ -20,8 +20,9 @@ Arquivos do repositório: `index.html` (o app), `sw.js` (offline), `manifest.web
 
 Tudo num objeto `S`, salvo como JSON na chave `treino:v1` (localStorage, com cópia espelho).
 
-- `routines[]` — treinos salvos: `{id, name, items:[{exId, sets, reps, rest, padraoTipos:{A,P}}]}`. A ordem do array é a sequência (a etiqueta "Próximo" segue ela).
-- `sessions[]` — treinos feitos, em ordem cronológica: `{id, routineId, name, start, end, entries:[{exId, note, maquina, sets:[{w, r, done, tipo?}]}]}`. Aquecimento e preparatória são salvos com `tipo:"A"`/`"P"` (válidas não têm `tipo`) e servem só para sugerir carga — todo cálculo filtra por `valida()`.
+- `programas[]` — `{id, nome}`; `progAtivo` = id do programa mostrado (fica na raiz de `S`, não em `meta`, porque `marcarBackup` recria `meta`). Sempre existe ao menos um (`migrar` cria "Meus treinos").
+- `routines[]` — treinos salvos: `{id, name, programa, items:[{exId, sets, reps, rest, padraoTipos:{A,P}}]}`. A ordem do array é a sequência (a etiqueta "Próximo" segue ela).
+- `sessions[]` — treinos feitos, em ordem cronológica: `{id, routineId, programa, name, start, end, entries:[{exId, note, maquina, sets:[{w, r, done, tipo?}]}]}`. Aquecimento e preparatória são salvos com `tipo:"A"`/`"P"` (válidas não têm `tipo`) e servem só para sugerir carga — todo cálculo filtra por `valida()`.
 - `cardio[]` — `{id, tipo, min, km, intensidade, nota, t}`.
 - `medidas[]` — registros corporais `{id, t, valores:{peso, gordura, cintura, braco | braco_d, braco_e, ...}}`. Quais medidas aparecem e se braço/coxa/panturrilha são medidos dos dois lados fica em `meta.medidasCfg`.
 - `active` — treino em andamento (mesma forma de sessão, com `sets[].tipo`, `sug`, `skipped`).
@@ -36,6 +37,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 - **Sugestão por tipo:** cada linha sugere a partir da última série do **mesmo tipo** (aquecimento do aquecimento, válida da válida), via `recalcularSugestoes()`. Trocar tipo ou máquina recalcula.
 - **Memória de tipos** (`padraoTipos`): o treino lembra só quantos **A e P** fazer. A quantidade de **válidas vem do editor** — nunca aprender isso do que foi feito, senão o planejado encolhe. Só aprende **ao salvar** o treino (não num "Concluir" recusado) e **ignora exercício sem série marcada** (pulado ou não feito), senão um dia pulado apaga a memória.
 - **Botões − e + são pedido explícito:** no treino em andamento, tirar uma série **válida** com o − baixa `items[].sets` do treino salvo e adicionar com o **+** sobe (`ajustarPlanoSeries`), com aviso "Próximos treinos: N séries válidas"; mínimo 1, máximo 20. Linha criada com + e depois trocada para A/P devolve o plano ao valor de antes (`planoBase`, `reajustarPlanoAposTipo`), porque é assim que se cria aquecimento. Tirar linha A/P não mexe; trocar tipo sem ter usado + não mexe; treino livre e exercício que não está no treino não mudam nada. Não confundir com a regra acima: série **não marcada** continua sem encolher o plano — só o toque no − faz isso.
+- **Programas (dez/2026, pedido do Rubem):** ex.: "PPL Upper Lower" e "PPL 2x". Cada programa tem seus treinos e **sua própria sequência** (`proximoTreino`, ↑/↓ e arrastar valem dentro do programa; `reordenarPrograma` mantém os "lugares" em `S.routines`). Histórico e "Feitos recentemente" **filtram** pelo programa ativo (treino livre, sem `programa`, aparece em todos); **Progresso, contadores e calendário juntam tudo**. Treino antigo/sem programa entra no primeiro. **Treinos irmãos (mesmo programa) não emprestam carga um ao outro** (`ehIrmao` em `ultimaExecucao`/`ultimosDoTipo`: o Push B não olha o Push A); na 1ª vez, treino de programa novo pode usar o histórico de outro programa. Só apaga programa sem treinos salvos e nunca o último. O Rubem monta os treinos do PPL 2x pelo próprio app.
 - **Comparação e sugestão:** mesmo treino primeiro; com **máquina** preenchida, só a mesma máquina. Sem máquina, comportamento antigo.
 - **Máquina:** texto livre, lembrada por treino, comparação sem diferenciar maiúscula. **Trocar exercício** (`trocarExercicio`) recalcula máquina e sugestões para o exercício novo. No Progresso, só aparecem como filtro máquinas com série válida.
 - **Descanso 0 = desligado**, e precisa sobreviver ao `migrar()` (não usar `||90` em número que pode ser 0).
@@ -51,7 +53,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 19 arquivos `test_*.js` (280 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 20 arquivos `test_*.js` (307 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 
