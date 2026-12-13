@@ -57,7 +57,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   clique(w,'[data-act="nav"][data-v="historico"]'); await esperar(40);
   let h = txt(w);
   t(/Push A/.test(h) && /Livre/.test(h) && !/Pull/.test(h), "histórico filtra pelo programa e mantém treino livre");
-  clique(w,'[data-act="progEsc"][data-id="p1"]'); await esperar(40);
+  clique(w,'[data-act="histEsc"][data-id="p1"]'); await esperar(40);
   h = txt(w);
   t(/Pull/.test(h) && /Livre/.test(h) && !/Push A/.test(h), "histórico do programa 1 não mostra o 2x");
   w.close();
@@ -124,6 +124,47 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   w = await abrir(base({programas:[{id:"p1",nome:"UL"}], progAtivo:"fantasma", routines:[{...rot("a","Push","zzz")}]}));
   e = await estado(w);
   t(e.progAtivo==="p1" && e.routines[0].programa==="p1", "ids inválidos são corrigidos ao abrir");
+  w.close();
+
+  // 8) arquivar: some dos chips do Treino, continua no Histórico; restaurar; mover treino
+  w = await abrir(base({programas:[{id:"p1",nome:"PPL UL"},{id:"p2",nome:"PPL 2x"}], progAtivo:"p1",
+    routines:[rot("a","Push","p1"),rot("b","Pull","p1"),rot("x","Push A","p2")],
+    sessions:[sess("s1","a","Push",9,60,"p1"),sess("s3","x","Push A",2,70,"p2")]}));
+  clique(w,'[data-act="progMenu"]'); await esperar(30);
+  clique(w,'[data-act="progArquivar"]'); await esperar(40);
+  e = await estado(w);
+  t(e.programas[0].arquivado===true && e.progAtivo==="p2", "arquivar esconde o programa e abre o próximo ativo");
+  t(!w.document.querySelector('#view [data-act="progEsc"][data-id="p1"]'), "programa arquivado some dos chips do Treino");
+  t(!/Pull/.test(w.document.querySelector("#view").textContent), "treinos do arquivado não aparecem no Treino");
+  clique(w,'[data-act="nav"][data-v="historico"]'); await esperar(40);
+  t(/arquivado/.test(txt(w)), "Histórico mostra o chip do programa arquivado");
+  clique(w,'[data-act="histEsc"][data-id="p1"]'); await esperar(40);
+  t(/Push/.test(txt(w)) && !/Push A/.test(txt(w)), "histórico do arquivado continua registrado");
+  e = await estado(w);
+  t(e.progAtivo==="p2", "olhar o histórico do arquivado não troca o programa do Treino");
+  clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(40);
+  t(!/Pull/.test(w.document.querySelector("#view").textContent), "voltando ao Treino, o programa ativo é o de antes");
+  clique(w,'[data-act="progMenu"]'); await esperar(30);
+  t(w.document.querySelector('[data-act="progArquivar"]').disabled, "não arquiva o único programa ativo");
+  clique(w,'[data-act="progRestaurar"][data-id="p1"]'); await esperar(40);
+  e = await estado(w);
+  t(e.programas[0].arquivado===false && e.progAtivo==="p1" && /Pull/.test(txt(w)), "restaurar traz o programa de volta");
+  // mover o treino b (Pull) para o 2x, com o histórico
+  clique(w,'[data-act="abrirRotina"][data-id="b"]'); await esperar(30);
+  clique(w,'[data-act="moverRot"][data-id="b"]'); await esperar(30);
+  clique(w,'[data-act="moverPara"][data-id="p2"]'); await esperar(40);
+  e = await estado(w);
+  t(e.routines.find(r=>r.id==="b").programa==="p2", "mover troca o programa do treino");
+  clique(w,'[data-act="abrirRotina"][data-id="a"]'); await esperar(30);
+  clique(w,'[data-act="moverRot"][data-id="a"]'); await esperar(30);
+  clique(w,'[data-act="moverPara"][data-id="p2"]'); await esperar(40);
+  e = await estado(w);
+  t(e.sessions.find(x=>x.id==="s1").programa==="p2", "o histórico do treino vai junto ao mover");
+  w.close();
+  // backup com todos arquivados: sobra um ativo
+  w = await abrir(base({programas:[{id:"p1",nome:"A",arquivado:true},{id:"p2",nome:"B",arquivado:true}], progAtivo:"p2", routines:[rot("a","Push","p1")]}));
+  e = await estado(w);
+  t(e.programas.some(p=>!p.arquivado) && !e.programas.find(p=>p.id===e.progAtivo).arquivado, "backup com tudo arquivado reativa um programa");
   w.close();
 
   t(erros.length===0, "sem erros no console: "+erros.slice(0,2).join(" | "));
