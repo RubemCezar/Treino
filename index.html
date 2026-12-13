@@ -724,7 +724,7 @@ function migrar(){
   };
   if(S.active && Array.isArray(S.active.entries)) S.active.entries.forEach(arrumaSets);
   S.routines = S.routines.filter(r => r.items && r.items.length ||
-      !(r.name==="Nova rotina" || r.name==="Novo treino"));   // limpa treinos vazios sem nome próprio
+      !(r.name==="Nova rotina" || r.name==="Novo treino" || r.name==="Novo dia"));   // limpa treinos vazios sem nome próprio
   // programas: cada treino salvo pertence a um; o histórico antigo entra no primeiro
   if(!Array.isArray(S.programas)) S.programas=[];
   S.programas = S.programas.filter(p => obj(p) && p.id && typeof p.nome==="string" && p.nome.trim());
@@ -1083,7 +1083,7 @@ function renderTop(){
       <button class="btn primary" data-act="finish">Concluir</button></div>`;
   } else {
     const titles={treinar:"Treino",historico:"Histórico",progresso:"Progresso",
-                  edit:"Editar treino",config:"Configurações",calendario:"Calendário",cardio:"Cardio",medidas:"Medidas"};
+                  edit:"Editar dia",config:"Configurações",calendario:"Calendário",cardio:"Cardio",medidas:"Medidas"};
     html = `<div class="toprow">`;
     if(view==="edit") html += `<button class="btn ghost sm" data-act="voltarEdit" aria-label="Voltar"
         style="font-size:20px;line-height:1;padding:2px 8px 2px 0">←</button>`;
@@ -1104,7 +1104,7 @@ function chipsProgramas(onde){
   if(hist && lista.length<2) return "";
   return `<div class="row stack" style="flex-wrap:wrap;gap:6px;align-items:center">
     ${lista.map(p=>`<button class="chip ${p.id===atual.id?"on":""}" data-act="${hist?"histEsc":"progEsc"}" data-id="${p.id}" aria-pressed="${p.id===atual.id}">${esc(p.nome)}${p.arquivado?" · arquivado":""}</button>`).join("")}
-    ${hist ? "" : `<button class="chip" data-act="progMenu" aria-label="Gerenciar programas">${S.programas.length<2?"+ Programa":"⋯"}</button>`}
+    ${hist ? "" : `<button class="chip" data-act="progMenu" aria-label="Gerenciar treinos">${S.programas.length<2?"+ Treino":"⋯"}</button>`}
   </div>`;
 }
 function vTreinar(){
@@ -1141,7 +1141,7 @@ function vTreinar(){
         <button class="btn sm" data-act="newRoutine">Montar do zero</button>
       </div></div>`;
   } else {
-    h += `<h2 class="stack">Meus treinos</h2>`;
+    h += `<h2 class="stack">Dias do treino</h2>`;
     const proximo = proximoTreino();
     // com treino em andamento, o botão cheio é o "Continuar" dele; os outros ficam discretos
     const emAndamento = S.active ? (S.active.routineId || "") : null;
@@ -1165,7 +1165,7 @@ function vTreinar(){
           ? r.items.map(it=>`<div class="between" style="padding:4px 0">
               <span class="ellip grow">${esc(exById(it.exId).name)}</span>
               <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${esc(it.reps||"—")}</span></div>`).join("")
-          : `<p class="muted" style="font-size:13px">Treino sem exercícios ainda.</p>`) +
+          : `<p class="muted" style="font-size:13px">Dia sem exercícios ainda.</p>`) +
           `<div class="row" style="margin-top:10px;gap:6px">
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="-1" ${idx===0?"disabled":""} aria-label="Antes na sequência">↑</button>
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="1" ${idx===lista.length-1?"disabled":""} aria-label="Depois na sequência">↓</button>
@@ -1175,8 +1175,8 @@ function vTreinar(){
           </div>` : ""}
       </div>`;
     });
-    if(lista.length>1) h += `<p class="muted stack" style="font-size:12.5px;text-align:center">Segure um treino para mudar a ordem da sequência.</p>`;
-    h += `<div class="stack"><button class="btn wide" data-act="newRoutine">Novo treino</button></div>
+    if(lista.length>1) h += `<p class="muted stack" style="font-size:12.5px;text-align:center">Segure um dia para mudar a ordem da sequência.</p>`;
+    h += `<div class="stack"><button class="btn wide" data-act="newRoutine">Novo dia</button></div>
           <div class="stack" style="text-align:center"><button class="btn ghost" data-act="abrirAssistente">Montar treino personalizado</button></div>`;
   }
 
@@ -1427,12 +1427,12 @@ function vEdit(){
   const r = S.routines.find(x=>x.id===editingId);
   if(!r){ view="treinar"; return vTreinar(); }
   let h = `<div class="card stack">
-      <label class="muted" style="font-size:12.5px">Nome do treino</label>
-      <input class="field" style="margin-top:6px" id="rname" value="${esc(r.name)}" placeholder="Treino A · Peito e tríceps">
+      <label class="muted" style="font-size:12.5px">Nome do dia</label>
+      <input class="field" style="margin-top:6px" id="rname" value="${esc(r.name)}" placeholder="Push A · Peito e tríceps">
     </div>`;
   if(!r.items.length){
     h += `<div class="card stack"><h3>Começar de um modelo pronto</h3>
-      <p class="muted" style="font-size:13px;margin-top:4px">Preenche este treino com um conjunto de exercícios prontos; você edita como quiser depois.</p>
+      <p class="muted" style="font-size:13px;margin-top:4px">Preenche este dia com um conjunto de exercícios prontos; você edita como quiser depois.</p>
       <p class="muted" style="font-size:12.5px;margin-top:2px">Ênfase</p>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px;margin-bottom:12px">
         <button class="chip ${enfaseModelo==="E"?"on":""}" data-act="enfaseModeloEsc" data-v="E">Equilibrado</button>
@@ -1463,7 +1463,7 @@ function vEdit(){
   });
   if(r.items.length>1) h += `<p class="muted stack" style="font-size:12.5px;text-align:center">Segure um exercício para arrastá-lo até a posição que quiser.</p>`;
   h += `<div class="stack"><button class="btn wide" data-act="pickRoutine">+ Adicionar exercício</button></div>
-        <div class="stack"><button class="btn wide primary" data-act="saveRoutine">Salvar treino</button></div>`;
+        <div class="stack"><button class="btn wide primary" data-act="saveRoutine">Salvar dia</button></div>`;
   return h;
 }
 
@@ -1522,7 +1522,7 @@ function dataCard(){
              : "Atenção: este navegador bloqueia o salvamento. Baixe um backup antes de fechar.";
   return `<div class="card stack">
     <h3>Seus dados</h3>
-    <p class="muted" style="font-size:13px;margin-top:4px">${onde} ${pl(S.sessions.length,"treino feito","treinos feitos")}, ${pl(S.routines.length,"treino salvo","treinos salvos")}.</p>
+    <p class="muted" style="font-size:13px;margin-top:4px">${onde} ${pl(S.sessions.length,"treino feito","treinos feitos")}, ${pl(S.routines.length,"dia montado","dias montados")}.</p>
     ${swEstado ? `<p class="muted" style="font-size:13px">Modo offline: ${swEstado==="ativo"
         ? "<span style=\"color:var(--green)\">ativo</span> — funciona sem internet."
         : swEstado==="instalando" ? "instalando, recarregue a página uma vez."
@@ -1794,7 +1794,7 @@ function vConfig(){
   return temaCard() + resumoCard() + meusExerciciosCard() + dataCard() +
     `<div class="card stack"><h3>Sobre</h3>
       <p class="muted" style="font-size:13px;margin-top:4px">Seus treinos ficam apenas neste aparelho. Não há conta, servidor nem sincronização — por isso o backup é o que garante os dados a longo prazo.</p>
-      <p class="muted" style="font-size:13px;margin-top:8px">${pl(S.sessions.length,"treino feito","treinos feitos")}, ${pl(S.routines.length,"treino salvo","treinos salvos")}, ${pl(S.custom.length,"exercício criado","exercícios criados")} por você.</p>
+      <p class="muted" style="font-size:13px;margin-top:8px">${pl(S.sessions.length,"treino feito","treinos feitos")}, ${pl(S.routines.length,"dia montado","dias montados")}, ${pl(S.custom.length,"exercício criado","exercícios criados")} por você.</p>
     </div>`;
 }
 
@@ -1805,7 +1805,7 @@ function vHistorico(){
   const total=todas.length;
   const lista=todas.slice().reverse().slice(0, histLimite);
   let h=chipsProgramas("historico");
-  if(!total) return h+`<div class="empty">Nenhum treino neste programa ainda.</div>`;
+  if(!total) return h+`<div class="empty">Nada registrado neste treino ainda.</div>`;
   lista.forEach(se => { h += cardSessao(se, openId===se.id); });
   if(total>lista.length){
     h += `<div class="stack"><button class="btn wide" data-act="maisHist">Ver mais treinos (${pl(total-lista.length,"restante","restantes")})</button></div>`;
@@ -2075,7 +2075,7 @@ function renderFloat(){
     if(r){
       host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharMover"><div class="sheet" data-stop="1">
         <header><h2 class="ellip">Mover “${esc(r.name)}”</h2><button class="btn sm" data-act="fecharMover">Fechar</button></header>
-        <div class="body"><p class="muted" style="font-size:13px">O histórico deste treino vai junto para o programa escolhido.</p>
+        <div class="body"><p class="muted" style="font-size:13px">O histórico deste dia vai junto para o treino escolhido.</p>
           ${programasAtivos().filter(p=>p.id!==r.programa).map(p=>`<button class="btn wide" style="margin-top:8px" data-act="moverPara" data-id="${p.id}">${esc(p.nome)}</button>`).join("")}
         </div></div></div>`);
     }
@@ -2084,18 +2084,18 @@ function renderFloat(){
     const at=progAtivo(), vazio=progGer!=="menu";
     const qtd=S.routines.filter(r=>r.programa===at.id).length + S.sessions.filter(se=>se.programa===at.id).length;
     host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharProg"><div class="sheet" data-stop="1">
-      <header><h2 class="ellip">${progGer==="novo"?"Novo programa":progGer==="renomear"?"Renomear programa":"Programas"}</h2><button class="btn sm" data-act="fecharProg">Fechar</button></header>
+      <header><h2 class="ellip">${progGer==="novo"?"Novo treino":progGer==="renomear"?"Renomear treino":"Treinos"}</h2><button class="btn sm" data-act="fecharProg">Fechar</button></header>
       <div class="body">${vazio ? `
         <label class="muted" style="font-size:12.5px">Nome</label>
         <input class="field" style="margin-top:6px" id="progNome" maxlength="30" placeholder="Ex.: PPL 2x" value="${esc(progNomeRascunho!==null?progNomeRascunho:(progGer==="renomear"?at.nome:""))}">
         <button class="btn wide primary stack" data-act="salvarProg">Salvar</button>`
-      : `<p class="muted" style="font-size:13px">Cada programa tem os seus treinos e a sua sequência. Treinos de programas diferentes não se misturam no histórico, mas o Progresso junta tudo.</p>
-        <button class="btn wide stack" data-act="progNovo">Novo programa</button>
+      : `<p class="muted" style="font-size:13px">Cada treino tem os seus dias e a sua sequência. O histórico fica separado por treino, mas o Progresso junta tudo.</p>
+        <button class="btn wide stack" data-act="progNovo">Novo treino</button>
         <button class="btn wide" style="margin-top:8px" data-act="progRenomear">Renomear “${esc(at.nome)}”</button>
         <button class="btn wide" style="margin-top:8px" data-act="progArquivar" ${programasAtivos().length<2?"disabled":""}>Arquivar “${esc(at.nome)}”</button>
         <button class="btn wide danger" style="margin-top:8px" data-act="progApagar" ${programasAtivos().length<2||qtd?"disabled":""}>Apagar “${esc(at.nome)}”</button>
-        ${programasAtivos().length<2?`<p class="muted" style="font-size:12.5px;margin-top:8px">Este é o único programa ativo: não dá para arquivar nem apagar.</p>`
-          : qtd?`<p class="muted" style="font-size:12.5px;margin-top:8px">Só dá para apagar um programa sem treinos salvos e sem histórico. Arquivar esconde o programa e guarda tudo.</p>`:""}
+        ${programasAtivos().length<2?`<p class="muted" style="font-size:12.5px;margin-top:8px">Este é o único treino ativo: não dá para arquivar nem apagar.</p>`
+          : qtd?`<p class="muted" style="font-size:12.5px;margin-top:8px">Só dá para apagar um treino sem dias montados e sem histórico. Arquivar esconde o treino e guarda tudo.</p>`:""}
         ${S.programas.some(p=>p.arquivado)?`<p style="margin-top:18px">Arquivados</p>
           <p class="muted" style="font-size:12.5px;margin-top:2px">O histórico e o Progresso deles continuam disponíveis.</p>
           ${S.programas.filter(p=>p.arquivado).map(p=>`<div class="between" style="margin-top:8px"><span class="ellip grow">${esc(p.nome)}</span>
@@ -2117,7 +2117,7 @@ function renderFloat(){
           </div>
           <p class="muted" style="font-size:12.5px;margin-top:14px">${
             uso.treinos||uso.rotinas
-              ? "Usado em "+uso.treinos+" treino(s) feito(s) e "+uso.rotinas+" treino(s) salvo(s). Renomear e trocar o grupo corrige todos eles."
+              ? "Usado em "+uso.treinos+" treino(s) feito(s) e "+uso.rotinas+" dia(s) montado(s). Renomear e trocar o grupo corrige todos eles."
               : "Ainda não usado em nenhum treino."}</p>
           <button class="btn wide primary stack" data-act="salvarEx">Salvar</button>
           <button class="btn wide danger" style="margin-top:8px" data-act="apagarEx" ${uso.treinos?"disabled":""}>Apagar exercício</button>
@@ -2146,8 +2146,8 @@ function renderFloat(){
         <h3 class="ellip">${esc(ex.name)}</h3>
         <p class="muted" style="font-size:13px;margin-top:2px">${
           !antes ? "Primeira vez neste exercício"
-          : mesmoTreino ? "Comparado com a última vez neste treino"
-          : "Primeira vez neste treino — comparando com “"+esc(ondeFoi)+"”"}</p>
+          : mesmoTreino ? "Comparado com a última vez neste dia"
+          : "Primeira vez neste dia — comparando com “"+esc(ondeFoi)+"”"}</p>
         <div class="row" style="margin-top:14px;align-items:flex-start;flex-wrap:wrap;row-gap:14px">
           ${linha("séries", agora.series, antes&&antes.series)}
           ${linha("reps", agora.reps, antes&&antes.reps)}
@@ -2259,7 +2259,7 @@ function renderFloat(){
         </div>
 
         <div class="sep" style="margin-top:18px"></div>
-        <h3>Vai criar ${plano.length} treinos</h3>
+        <h3>Vai criar ${plano.length} dias</h3>
         <div style="margin-top:8px">
           ${plano.map(d=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)">
             <div class="between"><strong class="ellip grow">${esc(d.nome)}</strong>
@@ -2267,8 +2267,8 @@ function renderFloat(){
             <p class="muted" style="font-size:12.5px;margin-top:2px">${d.items.map(it=>esc(exById(it.exId).name)).join(" · ")}</p>
           </div>`).join("")}
         </div>
-        <button class="btn wide primary stack" data-act="criarPlano">Criar estes ${plano.length} treinos</button>
-        <p class="muted" style="font-size:12px;margin-top:8px">Seus treinos atuais não são apagados — os novos entram no fim da lista.</p>
+        <button class="btn wide primary stack" data-act="criarPlano">Criar estes ${plano.length} dias</button>
+        <p class="muted" style="font-size:12px;margin-top:8px">Os dias atuais não são apagados — os novos entram no fim da lista.</p>
       </div></div></div>`);
   }
   if(formMed){
@@ -2557,10 +2557,10 @@ function lerFormCardio(){
 function sairDoEditor(){
   syncRoutineName();
   const r = S.routines.find(x=>x.id===editingId);
-  const vazio = r && !r.items.length && (r.name==="Novo treino" || r.name==="Nova rotina" || !r.name.trim());
+  const vazio = r && !r.items.length && (r.name==="Novo dia" || r.name==="Novo treino" || r.name==="Nova rotina" || !r.name.trim());
   if(vazio) S.routines = S.routines.filter(x=>x.id!==r.id);
   editingId=null; view="treinar"; save(); render();
-  if(vazio) toast("Treino vazio descartado.");
+  if(vazio) toast("Dia vazio descartado.");
   return !vazio;
 }
 
@@ -2659,7 +2659,7 @@ document.addEventListener("click", ev => {
       const plano = gerarPlano(assistente);
       plano.forEach(d => S.routines.push({id:uid(), programa:progAtivo().id, name:d.nome, items:d.items}));
       assistente=null; view="treinar"; save(); render();
-      toast(plano.length+" treinos criados. Ajuste como quiser."); break; }
+      toast(plano.length+" dias criados. Ajuste como quiser."); break; }
     case "cardioTodas": lerFormCardio(); cardioTodas=true; renderFloat(); break;
     case "cardioMenos": lerFormCardio(); cardioTodas=false; renderFloat(); break;
     case "cardioInt": lerFormCardio(); formCardio.intensidade = formCardio.intensidade===t.dataset.v ? "" : t.dataset.v;
@@ -2684,7 +2684,7 @@ document.addEventListener("click", ev => {
     case "maisCardio": cardioLimite += 25; render(); break;
     case "usarModeloDia": { const sp=splitsAtuais().find(x=>x.k===t.dataset.sp); if(!sp) break;
       const rt=S.routines.find(x=>x.id===editingId); if(!rt) break;
-      const nomeAtual = rt.name==="Novo treino" ? sp.nome : rt.name;
+      const nomeAtual = (rt.name==="Novo dia" || rt.name==="Novo treino") ? sp.nome : rt.name;
       rt.name = nomeAtual;
       rt.items = sp.lista.map(n => ({exId:slug(n), sets:3, reps:"8-12", rest:90}));
       save(); render(); toast("Modelo aplicado. Ajuste como quiser."); break; }
@@ -2710,17 +2710,17 @@ document.addEventListener("click", ev => {
     case "fecharProg": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       progGer=null; renderFloat(); break;
     case "salvarProg": { const nome=($("#progNome")?$("#progNome").value:"").trim().slice(0,30);
-      if(!nome){ toast("Dê um nome ao programa."); break; }
+      if(!nome){ toast("Dê um nome ao treino."); break; }
       const igual=S.programas.find(p=>p.nome.toLowerCase()===nome.toLowerCase() && !(progGer==="renomear" && p.id===progAtivo().id));
-      if(igual){ toast(igual.arquivado ? "Já existe um programa arquivado com esse nome. Restaure-o em ⋯." : "Já existe um programa com esse nome."); break; }
+      if(igual){ toast(igual.arquivado ? "Já existe um treino arquivado com esse nome. Restaure-o em ⋯." : "Já existe um treino com esse nome."); break; }
       if(progGer==="renomear") progAtivo().nome=nome;
       else { const p={id:uid(), nome}; S.programas.push(p); S.progAtivo=p.id; rotinaAberta=null; histLimite=15; }
       progGer=null; progNomeRascunho=null; save(); render(); break; }
     case "progApagar": { const at=progAtivo();
       if(programasAtivos().length<2 || S.routines.some(r=>r.programa===at.id) || S.sessions.some(se=>se.programa===at.id)) break;
       progGer=null;
-      pedirConfirmacao("Apagar programa?", "“"+at.nome+"” não tem treinos salvos nem histórico.", "Apagar", () => {
-        S.programas=S.programas.filter(p=>p.id!==at.id); S.progAtivo=programasAtivos()[0].id; save(); render(); toast("Programa apagado."); });
+      pedirConfirmacao("Apagar treino?", "“"+at.nome+"” não tem dias montados nem histórico.", "Apagar", () => {
+        S.programas=S.programas.filter(p=>p.id!==at.id); S.progAtivo=programasAtivos()[0].id; save(); render(); toast("Treino apagado."); });
       break; }
     case "editEx": exEdit=id; exNomeRascunho=null; renderFloat(); break;
     case "fecharEx": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
@@ -2735,7 +2735,7 @@ document.addEventListener("click", ev => {
     case "apagarEx": { const ex=S.custom.find(x=>x.id===exEdit); if(!ex) break;
       if(usoDoExercicio(ex.id).treinos) break;
       pedirConfirmacao("Apagar exercício?",
-        `“${ex.name}” sai da sua lista e dos treinos salvos em que aparece.`,
+        `“${ex.name}” sai da sua lista e dos dias em que aparece.`,
         "Apagar",
         () => { S.custom=S.custom.filter(x=>x.id!==ex.id);
                 S.routines.forEach(r=>{ r.items=r.items.filter(it=>it.exId!==ex.id); });
@@ -2765,16 +2765,16 @@ document.addEventListener("click", ev => {
     case "abrirConfig": voltarPara = view; view="config"; render(); window.scrollTo(0,0); break;
     case "voltarConfig": view = voltarPara || "treinar"; calDia=null; render(); break;
     case "tpl": applyTemplate(t.dataset.k); break;
-    case "newRoutine": { const r={id:uid(),programa:progAtivo().id,name:"Novo treino",items:[]}; S.routines.push(r); editingId=r.id; view="edit"; save(); render(); break; }
+    case "newRoutine": { const r={id:uid(),programa:progAtivo().id,name:"Novo dia",items:[]}; S.routines.push(r); editingId=r.id; view="edit"; save(); render(); break; }
     case "editRoutine": editingId=id; view="edit"; render(); break;
-    case "saveRoutine": if(sairDoEditor()) toast("Treino atualizado."); break;
+    case "saveRoutine": if(sairDoEditor()) toast("Dia atualizado."); break;
     case "voltarEdit": sairDoEditor(); break;
     case "voltarTreino": naSessao=false; render(); break;
     case "delRoutine": { const r=S.routines.find(x=>x.id===id); if(!r) break;
-      pedirConfirmacao("Apagar este treino salvo?",
-        `“${r.name}” sai dos seus treinos. Os que você já fez continuam no histórico.`,
+      pedirConfirmacao("Apagar este dia?",
+        `“${r.name}” sai deste treino. O que você já fez continua no histórico.`,
         "Apagar",
-        () => { S.routines=S.routines.filter(x=>x.id!==id); save(); render(); toast("Treino apagado da lista."); });
+        () => { S.routines=S.routines.filter(x=>x.id!==id); save(); render(); toast("Dia apagado."); });
       break; }
     case "rmItem": { const r=S.routines.find(x=>x.id===editingId); syncRoutineName(); r.items.splice(i,1); save(); render(); break; }
     case "moveEx": { const r=S.routines.find(x=>x.id===editingId); syncRoutineName(); const d=+t.dataset.d;
@@ -2789,7 +2789,7 @@ document.addEventListener("click", ev => {
         picker=null; render(); toast("O treino foi encerrado."); break;
       }
       if(picker.mode==="routine" && !S.routines.find(x=>x.id===editingId)){
-        picker=null; render(); toast("O treino que você editava não existe mais."); break;
+        picker=null; render(); toast("O dia que você editava não existe mais."); break;
       }
       if(picker.mode==="swap"){ trocarExercicio(picker.i, id); }
       else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:id,sets:3,reps:"8-12",rest:90}); }
@@ -2803,7 +2803,7 @@ document.addEventListener("click", ev => {
         picker=null; render(); toast("O treino foi encerrado."); break;
       }
       if(picker.mode==="routine" && !S.routines.find(x=>x.id===editingId)){
-        picker=null; render(); toast("O treino que você editava não existe mais."); break;
+        picker=null; render(); toast("O dia que você editava não existe mais."); break;
       }
       const ex={id:"c_"+slug(picker.novo)+"_"+uid(), name:picker.novo, muscle:t.dataset.m};
       S.custom.push(ex);

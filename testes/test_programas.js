@@ -22,7 +22,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   let e = await estado(w);
   t(e.programas.length===1 && e.routines.every(r=>r.programa===e.programas[0].id), "backup antigo vira um programa único com todos os treinos");
   t(e.sessions[0].programa===e.programas[0].id, "histórico antigo entra no primeiro programa");
-  t(!/\+ Programa/.test("") && /\+ Programa/.test(txt(w)), "com 1 programa aparece só a ação '+ Programa'");
+  t(/\+ Treino/.test(txt(w)), "com 1 programa aparece só a ação '+ Treino'");
   t(/Próximo/.test(txt(w)), "próximo treino continua funcionando");
   w.close();
 
@@ -40,7 +40,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   // novo treino cai no programa ativo
   clique(w,'[data-act="newRoutine"]'); await esperar(40);
   e = await estado(w);
-  t(e.routines.find(r=>r.name==="Novo treino").programa===e.progAtivo, "treino novo nasce no programa ativo");
+  t(e.routines.find(r=>r.name==="Novo dia").programa===e.progAtivo, "treino novo nasce no programa ativo");
   w.close();
 
   // 3) alternar programa; histórico filtra; nome duplicado é recusado
@@ -112,7 +112,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   t(e.programas[1].nome==="PPL 2x", "renomear funciona");
   clique(w,'[data-act="progMenu"]'); await esperar(30);
   clique(w,'[data-act="progApagar"]'); await esperar(30);
-  t(/Apagar programa/.test(txt(w)), "apagar programa vazio pede confirmação");
+  t(/Apagar treino\?/.test(txt(w)), "apagar programa vazio pede confirmação");
   const ok = [...w.document.querySelectorAll("#float .btn")].find(b=>b.textContent.trim()==="Apagar"); ok.click(); await esperar(40);
   e = await estado(w);
   t(e.programas.length===1 && e.progAtivo==="p1", "programa apagado e volta ao outro");
