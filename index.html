@@ -62,6 +62,9 @@
   .btn.danger{color:var(--red)}
   .btn.wide{width:100%;text-align:center}
   .btn.sm{padding:6px 10px;font-size:13px;border-radius:8px}
+  .btn:disabled{opacity:.42;cursor:default}
+  .btn:disabled:hover{background:var(--surface)}
+  .btn.ghost:disabled:hover{background:transparent}
   .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);
         border-radius:999px;padding:5px 11px;font-size:13px;color:var(--muted);cursor:pointer;font:inherit;font-size:13px}
   .chip.on{background:var(--blue-soft);border-color:var(--blue-line);color:var(--blue);font-weight:550}
@@ -733,12 +736,12 @@ function migrar(){
   const idsProg = new Set(S.programas.map(p=>p.id));
   const ativoOk = S.programas.find(p=>p.id===S.progAtivo && !p.arquivado);
   if(!ativoOk) S.progAtivo = S.programas.find(p=>!p.arquivado).id;
-  S.routines.forEach(r => { if(!idsProg.has(r.programa)) r.programa = S.programas[0].id; });
+  S.routines.forEach(r => { if(!idsProg.has(r.programa)) r.programa = S.progAtivo; });   // órfão vai para o ativo, nunca para um arquivado
   S.sessions.forEach(se => {
     if(idsProg.has(se.programa)) return;
     const r = S.routines.find(x=>x.id===se.routineId);
     if(r) se.programa = r.programa;
-    else if(se.routineId) se.programa = S.programas[0].id;   // treino apagado: era do programa único
+    else if(se.routineId) se.programa = S.progAtivo;          // treino apagado: no backup antigo, era do programa único
     else delete se.programa;                                   // treino livre: aparece em todos
   });
   S.routines.forEach(r => {
@@ -2077,7 +2080,7 @@ function renderFloat(){
   }
   if(progGer){
     const at=progAtivo(), vazio=progGer!=="menu";
-    const qtd=S.routines.filter(r=>r.programa===at.id).length;
+    const qtd=S.routines.filter(r=>r.programa===at.id).length + S.sessions.filter(se=>se.programa===at.id).length;
     host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharProg"><div class="sheet" data-stop="1">
       <header><h2 class="ellip">${progGer==="novo"?"Novo programa":progGer==="renomear"?"Renomear programa":"Programas"}</h2><button class="btn sm" data-act="fecharProg">Fechar</button></header>
       <div class="body">${vazio ? `
@@ -2090,7 +2093,7 @@ function renderFloat(){
         <button class="btn wide" style="margin-top:8px" data-act="progArquivar" ${programasAtivos().length<2?"disabled":""}>Arquivar “${esc(at.nome)}”</button>
         <button class="btn wide danger" style="margin-top:8px" data-act="progApagar" ${programasAtivos().length<2||qtd?"disabled":""}>Apagar “${esc(at.nome)}”</button>
         ${programasAtivos().length<2?`<p class="muted" style="font-size:12.5px;margin-top:8px">Este é o único programa ativo: não dá para arquivar nem apagar.</p>`
-          : qtd?`<p class="muted" style="font-size:12.5px;margin-top:8px">Só dá para apagar um programa sem treinos salvos. Arquivar esconde o programa e guarda tudo.</p>`:""}
+          : qtd?`<p class="muted" style="font-size:12.5px;margin-top:8px">Só dá para apagar um programa sem treinos salvos e sem histórico. Arquivar esconde o programa e guarda tudo.</p>`:""}
         ${S.programas.some(p=>p.arquivado)?`<p style="margin-top:18px">Arquivados</p>
           <p class="muted" style="font-size:12.5px;margin-top:2px">O histórico e o Progresso deles continuam disponíveis.</p>
           ${S.programas.filter(p=>p.arquivado).map(p=>`<div class="between" style="margin-top:8px"><span class="ellip grow">${esc(p.nome)}</span>
@@ -2515,8 +2518,9 @@ function finish(){
   const agora = Date.now();
   const ultima = Math.max(0, ...a.entries.flatMap(en=>en.sets.filter(s=>s.done && Number.isFinite(s.ts)).map(s=>s.ts)));
   const esquecido = ultima > a.start && agora - ultima > FOLGA_FIM_MS;
-  S.sessions.push({id:uid(), routineId:a.routineId, programa:(a.routineId&&programaDaRotina(a.routineId))||undefined, name:a.name, start:a.start, end: esquecido ? ultima : agora, entries});
+  S.sessions.push({id:uid(), routineId:a.routineId, programa:(a.routineId&&programaDaRotina(a.routineId))||a.programa||undefined, name:a.name, start:a.start, end: esquecido ? ultima : agora, entries});
   if(esquecido) toast("Duração ajustada: o treino terminou na última série marcada.");
+  histProg = S.sessions[S.sessions.length-1].programa || null;   // abre o histórico onde o treino entrou
   S.active=null; restEnd=0; exMenu=null; progSheet=null; picker=null; resumoEx=null; dobrado.clear(); ultimoMexido=null; naSessao=false; focoIdx=0; view="historico"; wake(false); save(); render();
   toast(prs.length ? "Treino salvo · "+prs.length+" recorde"+(prs.length>1?"s":"")+": "+prs.slice(0,2).join(", ") : "Treino salvo.");
 }
@@ -2696,6 +2700,7 @@ document.addEventListener("click", ev => {
     case "moverPara": { const r=S.routines.find(x=>x.id===moverRot), p=S.programas.find(x=>x.id===id);
       if(!r || !p || p.arquivado) break;
       r.programa=p.id; S.sessions.forEach(se=>{ if(se.routineId===r.id) se.programa=p.id; });
+      S.routines=S.routines.filter(x=>x!==r).concat([r]);   // entra no fim da sequência do destino
       moverRot=null; rotinaAberta=null; save(); render(); toast("“"+r.name+"” movido para “"+p.nome+"”."); break; }
     case "progMenu": progGer = S.programas.length<2 ? "novo" : "menu"; progNomeRascunho=null; renderFloat(); break;
     case "progNovo": progGer="novo"; progNomeRascunho=null; renderFloat(); break;
@@ -2704,14 +2709,15 @@ document.addEventListener("click", ev => {
       progGer=null; renderFloat(); break;
     case "salvarProg": { const nome=($("#progNome")?$("#progNome").value:"").trim().slice(0,30);
       if(!nome){ toast("Dê um nome ao programa."); break; }
-      if(S.programas.some(p=>p.nome.toLowerCase()===nome.toLowerCase() && !(progGer==="renomear" && p.id===progAtivo().id))){ toast("Já existe um programa com esse nome."); break; }
+      const igual=S.programas.find(p=>p.nome.toLowerCase()===nome.toLowerCase() && !(progGer==="renomear" && p.id===progAtivo().id));
+      if(igual){ toast(igual.arquivado ? "Já existe um programa arquivado com esse nome. Restaure-o em ⋯." : "Já existe um programa com esse nome."); break; }
       if(progGer==="renomear") progAtivo().nome=nome;
       else { const p={id:uid(), nome}; S.programas.push(p); S.progAtivo=p.id; rotinaAberta=null; histLimite=15; }
       progGer=null; progNomeRascunho=null; save(); render(); break; }
     case "progApagar": { const at=progAtivo();
-      if(programasAtivos().length<2 || S.routines.some(r=>r.programa===at.id)) break;
+      if(programasAtivos().length<2 || S.routines.some(r=>r.programa===at.id) || S.sessions.some(se=>se.programa===at.id)) break;
       progGer=null;
-      pedirConfirmacao("Apagar programa?", "“"+at.nome+"” não tem treinos salvos. O histórico dele continua guardado.", "Apagar", () => {
+      pedirConfirmacao("Apagar programa?", "“"+at.nome+"” não tem treinos salvos nem histórico.", "Apagar", () => {
         S.programas=S.programas.filter(p=>p.id!==at.id); S.progAtivo=programasAtivos()[0].id; save(); render(); toast("Programa apagado."); });
       break; }
     case "editEx": exEdit=id; exNomeRascunho=null; renderFloat(); break;
@@ -2813,7 +2819,9 @@ document.addEventListener("click", ev => {
         return {exId:en.exId,
         sets:Math.max(1,en.sets.filter(valida).length),
         reps: it ? it.reps : "", rest: it ? it.rest : 90,
-        padraoTipos:{A:en.sets.filter(x=>tipoSerie(x)==="A").length, P:en.sets.filter(x=>tipoSerie(x)==="P").length}}; })}); break; }
+        padraoTipos:{A:en.sets.filter(x=>tipoSerie(x)==="A").length, P:en.sets.filter(x=>tipoSerie(x)==="P").length}}; })});
+      if(s.programa){ S.active.programa = s.programa; save(); }   // treino salvo apagado: a repetição fica no mesmo programa
+      break; }
     case "pularEx": { const en=S.active.entries[i]; en.skipped=!en.skipped;
       let alvo=focoIdx;
       if(en.skipped && modo()==="foco" && i===focoIdx){ const p=proximoPendente(i); if(p!==null) alvo=p; }
