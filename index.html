@@ -966,6 +966,8 @@ const programasAtivos = () => S.programas.filter(p=>!p.arquivado);
 const progAtivo = () => S.programas.find(p=>p.id===S.progAtivo && !p.arquivado) || programasAtivos()[0] || S.programas[0];
 let histProg = null;                 // programa visto no Histórico (pode ser um arquivado); null = o ativo
 const progDoHistorico = () => S.programas.find(p=>p.id===histProg) || progAtivo();
+// treino de programa arquivado é só consulta: sem "Repetir"
+const doArquivado = se => !!se.programa && S.programas.some(p=>p.id===se.programa && p.arquivado);
 const rotinasProg = () => S.routines.filter(r=>r.programa===progAtivo().id);
 /* grava a nova ordem do programa nos mesmos "lugares" que ele ocupa em S.routines */
 function reordenarPrograma(nova){
@@ -1574,7 +1576,7 @@ function cardSessao(se, aberto){
         ${grupos.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
           ${grupos.map(([g,n])=>`<span class="tag mus">${esc(g)} ${n}</span>`).join("")}</div>` : ""}
       </div>
-      <button class="btn sm" data-act="repeat" data-id="${se.id}" style="align-self:flex-start">Repetir</button>
+      ${doArquivado(se) ? "" : `<button class="btn sm" data-act="repeat" data-id="${se.id}" style="align-self:flex-start">Repetir</button>`}
     </div>
     ${aberto ? `<div class="sep"></div>${listaExercicios(se, true)}
       <div class="row" style="margin-top:8px">
@@ -2810,7 +2812,7 @@ document.addEventListener("click", ev => {
       else { S.active.entries.push({exId:ex.id, rest:90, reps:"", note:"", maquina:"", sets:novasSeries(ex.id)}); focoIdx=S.active.entries.length-1; }
       picker=null; save(); render(); toast("Exercício criado em "+t.dataset.m+"."); break; }
     case "start": { const r=S.routines.find(x=>x.id===id); if(S.active){ toast("Conclua ou descarte o treino atual."); view="treinar"; render(); break;} newSession(r); break; }
-    case "repeat": { const s=S.sessions.find(x=>x.id===id); if(!s) break;
+    case "repeat": { const s=S.sessions.find(x=>x.id===id); if(!s || doArquivado(s)) break;
       if(S.active){ toast("Conclua ou descarte o treino atual."); view="treinar"; render(); break; }
       // descanso e faixa de reps vêm do treino salvo, quando o exercício está nele
       const salvo = S.routines.find(x=>x.id===s.routineId);

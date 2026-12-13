@@ -93,5 +93,21 @@ const {build,esperar,clique,digitar,txt,mem,t,fim} = require("./harness.js");
   t(/Upper/.test(w.document.querySelector("#view").textContent), "e aparece logo após concluir");
   w.close();
 
+  // H) arquivado é só consulta: sem "Repetir" no histórico e no calendário; o ativo mantém
+  w = await abrir(base({programas:[{id:"p1",nome:"UL",arquivado:true},{id:"p2",nome:"2x"}], progAtivo:"p2",
+    routines:[rot("a","Upper","p1"),rot("x","Push A","p2")], sessions:[sess("s1","a","Upper",1,60,"p1"),sess("s2","x","Push A",0,70,"p2")]}));
+  clique(w,'[data-act="nav"][data-v="historico"]'); await esperar(20);
+  t(w.document.querySelector('[data-act="repeat"][data-id="s2"]'), "treino do programa ativo mantém o Repetir");
+  clique(w,'[data-act="histEsc"][data-id="p1"]'); await esperar(20);
+  t(/Upper/.test(w.document.querySelector("#view").textContent) && !w.document.querySelector('[data-act="repeat"][data-id="s1"]'), "treino do arquivado aparece sem Repetir");
+  clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(20);
+  clique(w,'[data-act="abrirCal"]'); await esperar(20);
+  const ontem=new Date(agora-DIA);
+  if(ontem.getMonth()===new Date(agora).getMonth()){
+    clique(w,`[data-act="dia"][data-d="${ontem.getDate()}"]`); await esperar(20);
+    t(/Upper/.test(w.document.querySelector("#view").textContent) && !w.document.querySelector('[data-act="repeat"][data-id="s1"]'), "no calendário também fica sem Repetir");
+  }
+  w.close();
+
   fim();
 })();
