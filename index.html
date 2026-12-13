@@ -599,6 +599,8 @@ let calMes = null, calDia = null;   // mês exibido e dia selecionado no calend�
 let rotinaAberta = null;            // rotina expandida na tela inicial
 let histLimite = 15;                // quantos treinos o histórico desenha por vez
 let exEdit = null;
+let progGer = null;                 // folha de programas: null | "menu" | "novo" | "renomear"
+let progNomeRascunho = null;
 let progressMaq = "";
 let progLimite = 12;             // sessões listadas no Progresso antes do "ver mais"            // filtro de máquina no Progresso                  // exercício criado sendo editado
 let resumoEx = null;                // exercício que acabou de ser concluído
@@ -719,6 +721,22 @@ function migrar(){
   if(S.active && Array.isArray(S.active.entries)) S.active.entries.forEach(arrumaSets);
   S.routines = S.routines.filter(r => r.items && r.items.length ||
       !(r.name==="Nova rotina" || r.name==="Novo treino"));   // limpa treinos vazios sem nome próprio
+  // programas: cada treino salvo pertence a um; o histórico antigo entra no primeiro
+  if(!Array.isArray(S.programas)) S.programas=[];
+  S.programas = S.programas.filter(p => obj(p) && p.id && typeof p.nome==="string" && p.nome.trim());
+  const vistos = new Set();
+  S.programas = S.programas.filter(p => !vistos.has(p.id) && vistos.add(p.id));
+  if(!S.programas.length) S.programas.push({id:uid(), nome:"Meus treinos"});
+  const idsProg = new Set(S.programas.map(p=>p.id));
+  if(!idsProg.has(S.progAtivo)) S.progAtivo = S.programas[0].id;
+  S.routines.forEach(r => { if(!idsProg.has(r.programa)) r.programa = S.programas[0].id; });
+  S.sessions.forEach(se => {
+    if(idsProg.has(se.programa)) return;
+    const r = S.routines.find(x=>x.id===se.routineId);
+    if(r) se.programa = r.programa;
+    else if(se.routineId) se.programa = S.programas[0].id;   // treino apagado: era do programa único
+    else delete se.programa;                                   // treino livre: aparece em todos
+  });
   S.routines.forEach(r => {
     if(!Array.isArray(r.items)) r.items=[];
     r.items = r.items.filter(it => obj(it) && it.exId);
@@ -816,6 +834,14 @@ function bestFor(exId, exceptId, maquina){
    achar essa máquina no mesmo treino, depois essa máquina em qualquer treino, e
    só then cai para a busca antiga (ignorando máquina). Sem máquina informada,
    nada muda — é a busca de sempre. */
+/* Programa: o treino ativo não "empresta" carga de um irmão do mesmo programa
+   (Push B não olha o Push A); só de treinos de outros programas ou livres. */
+function programaDaRotina(id){ const r=S.routines.find(x=>x.id===id); return r ? r.programa : null; }
+function ehIrmao(se, id){
+  if(!id || !se.routineId || se.routineId===id) return false;
+  const pa = programaDaRotina(id);
+  return !!pa && (programaDaRotina(se.routineId)||se.programa)===pa;
+}
 function ultimaExecucao(exId, rotId, maquina){
   const id = rotId===undefined ? (S.active ? S.active.routineId : null) : rotId;
   const alvo = maquina ? maquina.trim().toLowerCase() : null;
@@ -827,6 +853,7 @@ function ultimaExecucao(exId, rotId, maquina){
       const en = se.entries.find(x=>x.exId===exId);
       if(!en || !en.sets.some(s=>s.done && valida(s))) continue;
       if((en.maquina||"").trim().toLowerCase()!==alvo) continue;   // com máquina definida, só conta a mesma
+      if(ehIrmao(se,id)) continue;
       const sets = en.sets.filter(s=>s.done && valida(s));
       if(se.routineId === id) return {sets, mesmoTreino:true, nome:se.name};
       if(!outraMaquina) outraMaquina = {sets, mesmoTreino:false, nome:se.name};
@@ -839,6 +866,7 @@ function ultimaExecucao(exId, rotId, maquina){
     const se = S.sessions[i];
     const en = se.entries.find(x=>x.exId===exId);
     if(!en || !en.sets.some(s=>s.done && valida(s))) continue;
+    if(ehIrmao(se,id)) continue;
     const sets = en.sets.filter(s=>s.done && valida(s));
     if(se.routineId === id) return {sets, mesmoTreino:true, nome:se.name};
     if(!fora) fora = {sets, mesmoTreino:false, nome:se.name};
@@ -852,6 +880,7 @@ function ultimosDoTipo(exId, tipo, rotId, maquina){
   for(let i=S.sessions.length-1;i>=0;i--){
     const se=S.sessions[i], en=se.entries.find(x=>x.exId===exId); if(!en) continue;
     if(alvo && (en.maquina||"").trim().toLowerCase()!==alvo) continue;
+    if(ehIrmao(se,id)) continue;
     const sets=en.sets.filter(x=>x.done && tipoSerie(x)===tipo); if(!sets.length) continue;
     if(se.routineId===id) return sets;
     if(!fora) fora=sets;
@@ -926,13 +955,21 @@ function semanaCardio(){
   return {count:ss.length, min:ss.reduce((a,c)=>a+(+c.min||0),0)};
 }
 
+const progAtivo = () => S.programas.find(p=>p.id===S.progAtivo) || S.programas[0];
+const rotinasProg = () => S.routines.filter(r=>r.programa===progAtivo().id);
+/* grava a nova ordem do programa nos mesmos "lugares" que ele ocupa em S.routines */
+function reordenarPrograma(nova){
+  const ids=new Set(nova.map(r=>r.id)); let k=0;
+  S.routines = S.routines.map(r => ids.has(r.id) ? nova[k++] : r);
+}
 function proximoTreino(){
-  if(!S.routines.length) return null;
+  const lista=rotinasProg();
+  if(!lista.length) return null;
   for(let i=S.sessions.length-1;i>=0;i--){
-    const idx=S.routines.findIndex(r=>r.id===S.sessions[i].routineId);
-    if(idx>=0) return S.routines[(idx+1)%S.routines.length].id;
+    const idx=lista.findIndex(r=>r.id===S.sessions[i].routineId);
+    if(idx>=0) return lista[(idx+1)%lista.length].id;
   }
-  return S.routines[0].id;   // ainda sem histórico: começa pelo primeiro
+  return lista[0].id;   // ainda sem histórico no programa: começa pelo primeiro
 }
 
 function weekByMuscle(){
@@ -973,6 +1010,7 @@ function guardarRascunhos(){
   if(formMed) lerFormMedida();
   if(sheetText && sheetText.mode!=="copy"){ const ta=$("#bkTa"); if(ta) sheetText.text=ta.value; }
   if(exEdit){ const n=$("#exNome"); if(n) exNomeRascunho=n.value; }
+  if(progGer){ const n=$("#progNome"); if(n) progNomeRascunho=n.value; }
 }
 function lembrarFoco(){
   const el=document.activeElement, host=$("#float");
@@ -1047,10 +1085,19 @@ function renderTop(){
   $("#top").innerHTML = html;
 }
 
+function chipsProgramas(onde){
+  const ativo=progAtivo();
+  if(S.programas.length<2 && onde==="historico") return "";
+  return `<div class="row stack" style="flex-wrap:wrap;gap:6px;align-items:center">
+    ${S.programas.map(p=>`<button class="chip ${p.id===ativo.id?"on":""}" data-act="progEsc" data-id="${p.id}" aria-pressed="${p.id===ativo.id}">${esc(p.nome)}</button>`).join("")}
+    ${onde==="treinar" ? `<button class="chip" data-act="progMenu" aria-label="Gerenciar programas">${S.programas.length<2?"+ Programa":"⋯"}</button>` : ""}
+  </div>`;
+}
 function vTreinar(){
   if(S.active && naSessao) return vSession();
   const w=weekStats();
-  const last=S.sessions.slice(-3).reverse();
+  const pidAtivo=progAtivo().id;
+  const last=S.sessions.filter(se=>!se.programa||se.programa===pidAtivo).slice(-3).reverse();   // recentes do programa ativo
 
   // faixa compacta de números no topo
   let h = `<div class="stats dois stack" style="margin-top:0">
@@ -1060,7 +1107,9 @@ function vTreinar(){
     </div>`;
 
   // "Meus treinos" logo abaixo: é o que se usa a cada abertura do app
-  if(!S.routines.length){
+  const lista = rotinasProg();
+  h += chipsProgramas("treinar");
+  if(!lista.length){
     h += `<div class="card stack"><h3>Monte seu treino</h3>
       <p class="muted" style="margin-top:4px">Escolha um modelo pronto e ajuste depois, ou monte a sua do zero.</p>
       <p class="muted" style="font-size:12.5px;margin-top:2px">Ênfase</p>
@@ -1082,10 +1131,10 @@ function vTreinar(){
     const proximo = proximoTreino();
     // com treino em andamento, o botão cheio é o "Continuar" dele; os outros ficam discretos
     const emAndamento = S.active ? (S.active.routineId || "") : null;
-    S.routines.forEach((r,idx) => {
+    lista.forEach((r,idx) => {
       const lastDone = S.sessions.filter(x=>x.routineId===r.id).slice(-1)[0];
       const aberta = rotinaAberta===r.id;
-      const ehProximo = r.id===proximo && S.routines.length>1;
+      const ehProximo = r.id===proximo && lista.length>1;
       h += `<div class="card stack arrastavel" data-arrastar="${idx}" data-lista="rotinas"
         style="padding:12px 14px${ehProximo?";border-left:3px solid var(--blue)":""}">
         <div class="between">
@@ -1096,7 +1145,7 @@ function vTreinar(){
           </div>
           ${emAndamento===r.id
             ? `<button class="btn primary" data-act="retomar">Continuar</button>`
-            : `<button class="btn ${emAndamento===null&&(ehProximo||S.routines.length===1)?"primary":""}" data-act="start" data-id="${r.id}">Treinar</button>`}
+            : `<button class="btn ${emAndamento===null&&(ehProximo||lista.length===1)?"primary":""}" data-act="start" data-id="${r.id}">Treinar</button>`}
         </div>
         ${aberta ? `<div class="sep"></div>` + (r.items.length
           ? r.items.map(it=>`<div class="between" style="padding:4px 0">
@@ -1105,13 +1154,13 @@ function vTreinar(){
           : `<p class="muted" style="font-size:13px">Treino sem exercícios ainda.</p>`) +
           `<div class="row" style="margin-top:10px;gap:6px">
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="-1" ${idx===0?"disabled":""} aria-label="Antes na sequência">↑</button>
-            <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="1" ${idx===S.routines.length-1?"disabled":""} aria-label="Depois na sequência">↓</button>
+            <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="1" ${idx===lista.length-1?"disabled":""} aria-label="Depois na sequência">↓</button>
             <button class="btn sm" data-act="editRoutine" data-id="${r.id}">Editar</button>
             <button class="btn sm danger" data-act="delRoutine" data-id="${r.id}" style="margin-left:auto">Apagar</button>
           </div>` : ""}
       </div>`;
     });
-    if(S.routines.length>1) h += `<p class="muted stack" style="font-size:12.5px;text-align:center">Segure um treino para mudar a ordem da sequência.</p>`;
+    if(lista.length>1) h += `<p class="muted stack" style="font-size:12.5px;text-align:center">Segure um treino para mudar a ordem da sequência.</p>`;
     h += `<div class="stack"><button class="btn wide" data-act="newRoutine">Novo treino</button></div>
           <div class="stack" style="text-align:center"><button class="btn ghost" data-act="abrirAssistente">Montar treino personalizado</button></div>`;
   }
@@ -1736,9 +1785,12 @@ function vConfig(){
 
 function vHistorico(){
   if(!S.sessions.length) return `<div class="empty">Nenhum treino registrado ainda.<br>Ao concluir um treino ele aparece aqui.</div>`;
-  const total=S.sessions.length;
-  const lista=S.sessions.slice().reverse().slice(0, histLimite);
-  let h="";
+  const pid=progAtivo().id;
+  const todas=S.sessions.filter(se=>!se.programa || se.programa===pid);   // treino livre aparece em todos
+  const total=todas.length;
+  const lista=todas.slice().reverse().slice(0, histLimite);
+  let h=chipsProgramas("historico");
+  if(!total) return h+`<div class="empty">Nenhum treino neste programa ainda.</div>`;
   lista.forEach(se => { h += cardSessao(se, openId===se.id); });
   if(total>lista.length){
     h += `<div class="stack"><button class="btn wide" data-act="maisHist">Ver mais treinos (${pl(total-lista.length,"restante","restantes")})</button></div>`;
@@ -2002,6 +2054,22 @@ function renderFloat(){
       </div></div></div>`);
     const ta=document.getElementById("bkTa");
     if(ta && copiar){ ta.focus(); ta.select(); }
+  }
+  if(progGer){
+    const at=progAtivo(), vazio=progGer!=="menu";
+    const qtd=S.routines.filter(r=>r.programa===at.id).length;
+    host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharProg"><div class="sheet" data-stop="1">
+      <header><h2 class="ellip">${progGer==="novo"?"Novo programa":progGer==="renomear"?"Renomear programa":"Programas"}</h2><button class="btn sm" data-act="fecharProg">Fechar</button></header>
+      <div class="body">${vazio ? `
+        <label class="muted" style="font-size:12.5px">Nome</label>
+        <input class="field" style="margin-top:6px" id="progNome" maxlength="30" placeholder="Ex.: PPL 2x" value="${esc(progNomeRascunho!==null?progNomeRascunho:(progGer==="renomear"?at.nome:""))}">
+        <button class="btn wide primary stack" data-act="salvarProg">Salvar</button>`
+      : `<p class="muted" style="font-size:13px">Cada programa tem os seus treinos e a sua sequência. Treinos de programas diferentes não se misturam no histórico, mas o Progresso junta tudo.</p>
+        <button class="btn wide stack" data-act="progNovo">Novo programa</button>
+        <button class="btn wide" style="margin-top:8px" data-act="progRenomear">Renomear “${esc(at.nome)}”</button>
+        <button class="btn wide danger" style="margin-top:8px" data-act="progApagar" ${S.programas.length<2||qtd?"disabled":""}>Apagar “${esc(at.nome)}”</button>
+        ${S.programas.length<2||qtd?`<p class="muted" style="font-size:12.5px;margin-top:8px">${S.programas.length<2?"Não dá para apagar o único programa.":"Só dá para apagar um programa sem treinos salvos."}</p>`:""}`}
+      </div></div></div>`);
   }
   if(exEdit){
     const ex=S.custom.find(x=>x.id===exEdit);
@@ -2421,7 +2489,7 @@ function finish(){
   const agora = Date.now();
   const ultima = Math.max(0, ...a.entries.flatMap(en=>en.sets.filter(s=>s.done && Number.isFinite(s.ts)).map(s=>s.ts)));
   const esquecido = ultima > a.start && agora - ultima > FOLGA_FIM_MS;
-  S.sessions.push({id:uid(), routineId:a.routineId, name:a.name, start:a.start, end: esquecido ? ultima : agora, entries});
+  S.sessions.push({id:uid(), routineId:a.routineId, programa:(a.routineId&&programaDaRotina(a.routineId))||undefined, name:a.name, start:a.start, end: esquecido ? ultima : agora, entries});
   if(esquecido) toast("Duração ajustada: o treino terminou na última série marcada.");
   S.active=null; restEnd=0; exMenu=null; progSheet=null; picker=null; resumoEx=null; dobrado.clear(); ultimoMexido=null; naSessao=false; focoIdx=0; view="historico"; wake(false); save(); render();
   toast(prs.length ? "Treino salvo · "+prs.length+" recorde"+(prs.length>1?"s":"")+": "+prs.slice(0,2).join(", ") : "Treino salvo.");
@@ -2434,7 +2502,7 @@ function splitsAtuais(){
 
 function applyTemplate(k){
   templatesParaSexo(enfaseModelo)[k].forEach(([name,exs]) => {
-    S.routines.push({id:uid(), name, items: exs.map(n => ({exId:slug(n), sets:3, reps:"8-12", rest:90}))});
+    S.routines.push({id:uid(), programa:progAtivo().id, name, items: exs.map(n => ({exId:slug(n), sets:3, reps:"8-12", rest:90}))});
   });
   view="treinar"; save(); render(); toast("Modelo adicionado. Ajuste os exercícios como quiser.");
 }
@@ -2557,7 +2625,7 @@ document.addEventListener("click", ev => {
     case "asFocoLimpar": assistente.focos=[]; renderFloat(); break;
     case "criarPlano": {
       const plano = gerarPlano(assistente);
-      plano.forEach(d => S.routines.push({id:uid(), name:d.nome, items:d.items}));
+      plano.forEach(d => S.routines.push({id:uid(), programa:progAtivo().id, name:d.nome, items:d.items}));
       assistente=null; view="treinar"; save(); render();
       toast(plano.length+" treinos criados. Ajuste como quiser."); break; }
     case "cardioTodas": lerFormCardio(); cardioTodas=true; renderFloat(); break;
@@ -2588,6 +2656,24 @@ document.addEventListener("click", ev => {
       rt.name = nomeAtual;
       rt.items = sp.lista.map(n => ({exId:slug(n), sets:3, reps:"8-12", rest:90}));
       save(); render(); toast("Modelo aplicado. Ajuste como quiser."); break; }
+    case "progEsc": if(S.programas.some(p=>p.id===id)){ S.progAtivo=id; rotinaAberta=null; histLimite=15; save(); render(); } break;
+    case "progMenu": progGer = S.programas.length<2 ? "novo" : "menu"; progNomeRascunho=null; renderFloat(); break;
+    case "progNovo": progGer="novo"; progNomeRascunho=null; renderFloat(); break;
+    case "progRenomear": progGer="renomear"; progNomeRascunho=null; renderFloat(); break;
+    case "fecharProg": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
+      progGer=null; renderFloat(); break;
+    case "salvarProg": { const nome=($("#progNome")?$("#progNome").value:"").trim().slice(0,30);
+      if(!nome){ toast("Dê um nome ao programa."); break; }
+      if(S.programas.some(p=>p.nome.toLowerCase()===nome.toLowerCase() && !(progGer==="renomear" && p.id===progAtivo().id))){ toast("Já existe um programa com esse nome."); break; }
+      if(progGer==="renomear") progAtivo().nome=nome;
+      else { const p={id:uid(), nome}; S.programas.push(p); S.progAtivo=p.id; rotinaAberta=null; histLimite=15; }
+      progGer=null; progNomeRascunho=null; save(); render(); break; }
+    case "progApagar": { const at=progAtivo();
+      if(S.programas.length<2 || S.routines.some(r=>r.programa===at.id)) break;
+      progGer=null;
+      pedirConfirmacao("Apagar programa?", "“"+at.nome+"” não tem treinos salvos. O histórico dele continua guardado.", "Apagar", () => {
+        S.programas=S.programas.filter(p=>p.id!==at.id); S.progAtivo=S.programas[0].id; save(); render(); toast("Programa apagado."); });
+      break; }
     case "editEx": exEdit=id; exNomeRascunho=null; renderFloat(); break;
     case "fecharEx": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       exEdit=null; renderFloat(); break;
@@ -2608,9 +2694,9 @@ document.addEventListener("click", ev => {
                 exEdit=null; save(); render(); toast("Exercício apagado."); });
       exEdit=null; renderFloat(); break; }
     case "maisHist": histLimite += 25; render(); break;
-    case "moverRotina": { const d=+t.dataset.d, i0=S.routines.findIndex(x=>x.id===id), alvo=i0+d;
-      if(i0<0 || alvo<0 || alvo>=S.routines.length) break;
-      const [mv]=S.routines.splice(i0,1); S.routines.splice(alvo,0,mv);
+    case "moverRotina": { const d=+t.dataset.d, l=rotinasProg(), i0=l.findIndex(x=>x.id===id), alvo=i0+d;
+      if(i0<0 || alvo<0 || alvo>=l.length) break;
+      const [mv]=l.splice(i0,1); l.splice(alvo,0,mv); reordenarPrograma(l);
       save(); render(); break; }
     case "usarMaquina": { const campo=document.querySelector(`[data-maquina="${i}"]`);
       if(campo){ campo.value=t.dataset.v; campo.dispatchEvent(new Event("input",{bubbles:true})); }
@@ -2631,7 +2717,7 @@ document.addEventListener("click", ev => {
     case "abrirConfig": voltarPara = view; view="config"; render(); window.scrollTo(0,0); break;
     case "voltarConfig": view = voltarPara || "treinar"; calDia=null; render(); break;
     case "tpl": applyTemplate(t.dataset.k); break;
-    case "newRoutine": { const r={id:uid(),name:"Novo treino",items:[]}; S.routines.push(r); editingId=r.id; view="edit"; save(); render(); break; }
+    case "newRoutine": { const r={id:uid(),programa:progAtivo().id,name:"Novo treino",items:[]}; S.routines.push(r); editingId=r.id; view="edit"; save(); render(); break; }
     case "editRoutine": editingId=id; view="edit"; render(); break;
     case "saveRoutine": if(sairDoEditor()) toast("Treino atualizado."); break;
     case "voltarEdit": sairDoEditor(); break;
@@ -2821,7 +2907,7 @@ document.addEventListener("keydown", ev => {
   if((ev.key==="Enter"||ev.key===" ") && ev.target.getAttribute && ev.target.getAttribute("role")==="button"){
     ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent("click",{bubbles:true})); return;
   }
-  if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||exEdit||resumoEx!==null||formCardio||assistente||formMed||cfgMed)){ picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; renderFloat(); }
+  if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||exEdit||resumoEx!==null||formCardio||assistente||formMed||cfgMed)){ picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; renderFloat(); }
   if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && document.activeElement && document.activeElement.tagName!=="INPUT"){
     if(ev.key==="ArrowLeft" && focoIdx>0){ focoIdx--; render(); }
     if(ev.key==="ArrowRight" && focoIdx<S.active.entries.length-1){ focoIdx++; render(); }
@@ -2903,7 +2989,7 @@ function soltarArraste(){
       const r = S.routines.find(x=>x.id===editingId);
       if(r){ const [mv]=r.items.splice(idx,1); r.items.splice(destino,0,mv); save(); }
     } else if(lista==="rotinas"){
-      const [mv]=S.routines.splice(idx,1); S.routines.splice(destino,0,mv); save();
+      const l=rotinasProg(); const [mv]=l.splice(idx,1); l.splice(destino,0,mv); reordenarPrograma(l); save();
     }
   }
   render();
