@@ -14,7 +14,7 @@ Arquivos do repositório: `index.html` (o app), `sw.js` (offline), `manifest.web
 - Perguntar gosto pessoal **antes** de construir quando houver decisão de produto real. Decisões já tomadas: executar direto, sem reabrir debate.
 - "Gauntlet loop" = três rodadas de revisão: bugs → uso real → acabamento, sempre com testes. Ele pede isso com frequência.
 - Respostas objetivas, em Markdown, em português.
-- Palavras reservadas: **"Concluir"** é só do treino. Usar **"treino"**, nunca "rotina", na interface.
+- Palavras reservadas: **"Concluir"** é só do treino. Nunca "rotina" na interface. **Nomes (dez/2026, escolha do Rubem):** o programa (`S.programas`, ex.: PPL UP) aparece como **"treino"**; cada item dele (`S.routines`, ex.: Push A) aparece como **"dia"** ("Dias do treino", "Novo dia", "Editar dia"); o treino feito (`S.sessions`) continua "treino" (Histórico, Concluir, Descartar treino, treinos na semana). No código os nomes internos não mudaram.
 
 ## Modelo de dados
 
