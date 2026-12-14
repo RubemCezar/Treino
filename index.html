@@ -356,16 +356,31 @@ const LIB_RAW = [
  ["Panturrilha unilateral","Panturrilha"],
  ["Prancha","Core"],
  ["Prancha lateral","Core"],
- ["Abdominal supra","Core"],
- ["Abdominal infra","Core"],
- ["Abdominal na polia","Core"],
- ["Abdominal na máquina","Core"],
- ["Abdominal bicicleta","Core"],
- ["Abdominal remador","Core"],
- ["Elevação de pernas","Core"],
- ["Elevação de pernas na barra","Core"],
- ["Russian twist","Core"],
- ["Rodinha abdominal","Core"],
+ ["Abdominal supra","Abdômen"],
+ ["Abdominal supra com peso","Abdômen"],
+ ["Abdominal supra declinado","Abdômen"],
+ ["Abdominal supra na bola suíça","Abdômen"],
+ ["Abdominal supra com pernas elevadas","Abdômen"],
+ ["Abdominal oblíquo","Abdômen"],
+ ["Abdominal oblíquo na polia","Abdômen"],
+ ["Abdominal canivete","Abdômen"],
+ ["Abdominal infra","Abdômen"],
+ ["Abdominal infra no solo","Abdômen"],
+ ["Abdominal infra no banco inclinado","Abdômen"],
+ ["Abdominal invertido","Abdômen"],
+ ["Elevação de joelhos na barra","Abdômen"],
+ ["Elevação de joelhos na paralela","Abdômen"],
+ ["Elevação de pernas na paralela","Abdômen"],
+ ["Elevação de pernas deitado","Abdômen"],
+ ["Tesoura (abdominal)","Abdômen"],
+ ["Abdominal na polia","Abdômen"],
+ ["Abdominal na máquina","Abdômen"],
+ ["Abdominal bicicleta","Abdômen"],
+ ["Abdominal remador","Abdômen"],
+ ["Elevação de pernas","Abdômen"],
+ ["Elevação de pernas na barra","Abdômen"],
+ ["Russian twist","Abdômen"],
+ ["Rodinha abdominal","Abdômen"],
  ["Hollow hold","Core"],
  ["Prancha com elevação","Core"],
  ["Esteira","Cardio"],
@@ -401,7 +416,7 @@ const CARDIOS = [
 const CARDIO_CATS = [...new Set(CARDIOS.map(c=>c[1]))];
 const cardioNomes = () => CARDIOS.map(c=>c[0]);
 const INTENSIDADES = ["Leve","Moderado","Intenso"];
-const MUSCLES = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Antebraço", "Quadríceps", "Posterior", "Glúteos", "Panturrilha", "Core", "Cardio", "Outros"];
+const MUSCLES = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps", "Antebraço", "Quadríceps", "Posterior", "Glúteos", "Panturrilha", "Abdômen", "Core", "Cardio", "Outros"];
 
 /* Cada split tem uma versão "padrão" e uma "ênfase inferior" (mais posterior,
    glúteo e quadríceps) — a diferença é peso e seleção extra de exercício, nunca
@@ -471,7 +486,7 @@ const POOL = {
   "Posterior":["Stiff","Mesa flexora","Levantamento terra romeno","Cadeira flexora"],
   "Glúteos":["Elevação pélvica","Cadeira abdutora","Coice na polia"],
   "Panturrilha":["Panturrilha em pé","Panturrilha sentado"],
-  "Core":["Prancha","Abdominal na polia","Elevação de pernas"]
+  "Abdômen":["Abdominal na polia","Elevação de pernas","Abdominal supra"]
 };
 
 const DIVISOES = {
@@ -504,12 +519,12 @@ const DIVISOES_INFERIOR = {
 
 const SLOTS = {
   push:["Peito","Peito","Ombros","Tríceps","Ombros","Tríceps","Peito","Tríceps"],
-  pull:["Costas","Costas","Costas","Bíceps","Bíceps","Costas","Core","Bíceps"],
-  legs:["Quadríceps","Posterior","Quadríceps","Glúteos","Panturrilha","Posterior","Core","Quadríceps"],
+  pull:["Costas","Costas","Costas","Bíceps","Bíceps","Costas","Abdômen","Bíceps"],
+  legs:["Quadríceps","Posterior","Quadríceps","Glúteos","Panturrilha","Posterior","Abdômen","Quadríceps"],
   upper:["Peito","Costas","Ombros","Costas","Peito","Bíceps","Tríceps","Ombros"],
-  lower:["Quadríceps","Posterior","Glúteos","Quadríceps","Panturrilha","Posterior","Core","Glúteos"],
-  full:["Quadríceps","Peito","Costas","Ombros","Posterior","Core","Bíceps","Tríceps"],
-  gluteo:["Glúteos","Posterior","Glúteos","Posterior","Glúteos","Quadríceps","Panturrilha","Core"],
+  lower:["Quadríceps","Posterior","Glúteos","Quadríceps","Panturrilha","Posterior","Abdômen","Glúteos"],
+  full:["Quadríceps","Peito","Costas","Ombros","Posterior","Abdômen","Bíceps","Tríceps"],
+  gluteo:["Glúteos","Posterior","Glúteos","Posterior","Glúteos","Quadríceps","Panturrilha","Abdômen"],
   bracos:["Bíceps","Tríceps","Ombros","Bíceps","Tríceps","Ombros","Costas","Peito"]
 };
 
