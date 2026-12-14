@@ -1754,9 +1754,14 @@ function vCardio(){
   } else {
     const doMes=cardioDoMes(mesTs), total=minCardio(doMes);
     const ant=new Date(new Date(mesTs).getFullYear(), new Date(mesTs).getMonth()-1, 1).getTime();
-    const totAnt=minCardio(cardioDoMes(ant)), nomeAnt=new Date(ant).toLocaleDateString("pt-BR",{month:"long"});
     const nome=new Date(mesTs).toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
     const atual = difMeses(mesTs)>=0;
+    // mês em andamento: compara com o mês anterior só até o mesmo dia (senão quase sempre dá "a menos")
+    const dA=new Date(ant), diasAnt=new Date(dA.getFullYear(), dA.getMonth()+1, 0).getDate();
+    const ateDia = atual ? Math.min(new Date().getDate(), diasAnt) : diasAnt;
+    const limAnt = new Date(dA.getFullYear(), dA.getMonth(), ateDia+1).getTime();
+    const totAnt=minCardio(cardioDoMes(ant).filter(c=>c.t<limAnt));
+    const nomeAnt=new Date(ant).toLocaleDateString("pt-BR",{month:"long"})+(ateDia<diasAnt?" até dia "+ateDia:"");
     const dif=total-totAnt;
     h += `<div class="between stack">
         <button class="btn sm" data-act="cardioMesMuda" data-d="-1" aria-label="Mês anterior">◀</button>
@@ -1766,7 +1771,7 @@ function vCardio(){
         <div class="stat"><b>${horasMin(total)}</b><span>de cardio no mês</span></div>
         <div class="stat"><b>${doMes.length}</b><span>${doMes.length===1?"sessão":"sessões"}</span></div></div>
       <p class="muted stack" style="font-size:12.5px;text-align:center">${
-        !totAnt && !total ? "Sem cardio neste mês nem no anterior."
+        !totAnt && !total ? "Sem cardio neste mês nem em "+esc(nomeAnt)+"."
         : !totAnt ? "Sem cardio em "+esc(nomeAnt)+" para comparar."
         : Math.abs(dif)<1 ? "Igual a "+esc(nomeAnt)+"."
         : (dif>0?"▲ ":"▼ ")+horasMin(Math.abs(dif))+(dif>0?" a mais":" a menos")+" que em "+esc(nomeAnt)+"."}</p>`;

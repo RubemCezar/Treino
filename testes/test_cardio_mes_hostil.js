@@ -23,5 +23,20 @@ const {build,esperar,clique,digitar,txt,mem,t,fim} = require("./harness.js");
   clique(w,'[data-act="salvarCardio"]'); await esperar(20);
   t(w.document.querySelector("#cData") && /futur/i.test(txt(w)), "cardio com data no futuro é recusado com aviso");
   t(w.document.querySelector("#cData").getAttribute("max"), "campo de data tem limite até hoje");
+
+  // mês em andamento compara com o anterior só até o mesmo dia
+  const hj=new Date(), dia=hj.getDate(), ant=(d)=>new Date(hj.getFullYear(),hj.getMonth()-1,d,10).getTime();
+  const diasAnt=new Date(hj.getFullYear(),hj.getMonth(),0).getDate();
+  mem.set("treino:v1", JSON.stringify({custom:[],sessions:[],routines:[],meta:{},active:null,programas:[{id:"p",nome:"T"}],progAtivo:"p",
+    cardio:[{id:"x",tipo:"Esteira",min:30,t:new Date(hj.getFullYear(),hj.getMonth(),1,8).getTime()},
+            {id:"y",tipo:"Esteira",min:20,t:ant(1)},{id:"z",tipo:"Esteira",min:500,t:ant(diasAnt)}]}));
+  const w2=build(true).window; await esperar(200);
+  clique(w2,'[data-act="nav"][data-v="cardio"]'); clique(w2,'[data-act="cardioVisao"][data-v="mes"]'); await esperar(30);
+  let v2=w2.document.querySelector("#view").textContent;
+  if(dia<diasAnt) t(/▲ 10 min a mais que em [a-zç]+ até dia /.test(v2), "mês atual compara só até o mesmo dia (viu: "+(v2.match(/[▲▼][^.]*\./)||[""])[0]+")");
+  else t(/▼ 490 min a menos/.test(v2), "último dia do mês: compara com o mês anterior inteiro");
+  clique(w2,'[data-act="cardioMesMuda"][data-d="-1"]'); await esperar(30);
+  v2=w2.document.querySelector("#view").textContent;
+  t(!/até dia/.test(v2), "meses passados comparam o mês inteiro");
   fim();
 })();

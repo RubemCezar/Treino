@@ -4,7 +4,7 @@ const {build,esperar,clique,txt,mem,t,fim} = require("./harness.js");
   const hoje=new Date(), ini=(k)=>new Date(hoje.getFullYear(),hoje.getMonth()+k,1,10).getTime();
   const c=(id,tipo,min,k,dia)=>({id,tipo,min,km:0,intensidade:"",nota:"",t:ini(k)+(dia||0)*864e5});
   mem.set("treino:v1", JSON.stringify({custom:[],sessions:[],routines:[],meta:{},active:null,programas:[{id:"p",nome:"T"}],progAtivo:"p",
-    cardio:[c("a","Esteira",30,0,0),c("b","Bike spinning",45,0,0),c("d","Esteira",20,0,0),c("e","Esteira",60,-1,2),c("f","Corrida na rua",90,-1,3),c("g","Esteira",25,-3,1)]}));
+    cardio:[c("a","Esteira",30,0,0),c("b","Bike spinning",45,0,0),c("d","Esteira",20,0,0),c("e","Esteira",60,-1,0),c("f","Corrida na rua",90,-1,0),c("g","Esteira",25,-3,1)]}));
   const w=build(true).window; await esperar(200);
   clique(w,'[data-act="nav"][data-v="cardio"]'); await esperar(30);
   t(/na semana/.test(txt(w)), "abre na visão Semana, como antes");
