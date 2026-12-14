@@ -1,0 +1,31 @@
+const {build,esperar,clique,txt,mem,t,fim} = require("./harness.js");
+(async () => {
+  console.log("== cardio: visão do mês ==");
+  const hoje=new Date(), ini=(k)=>new Date(hoje.getFullYear(),hoje.getMonth()+k,1,10).getTime();
+  const c=(id,tipo,min,k,dia)=>({id,tipo,min,km:0,intensidade:"",nota:"",t:ini(k)+(dia||0)*864e5});
+  mem.set("treino:v1", JSON.stringify({custom:[],sessions:[],routines:[],meta:{},active:null,programas:[{id:"p",nome:"T"}],progAtivo:"p",
+    cardio:[c("a","Esteira",30,0,0),c("b","Bike spinning",45,0,0),c("d","Esteira",20,0,0),c("e","Esteira",60,-1,2),c("f","Corrida na rua",90,-1,3),c("g","Esteira",25,-3,1)]}));
+  const w=build(true).window; await esperar(200);
+  clique(w,'[data-act="nav"][data-v="cardio"]'); await esperar(30);
+  t(/na semana/.test(txt(w)), "abre na visão Semana, como antes");
+  clique(w,'[data-act="cardioVisao"][data-v="mes"]'); await esperar(30);
+  let v=w.document.querySelector("#view").textContent;
+  t(/1h35/.test(v), "total do mês: 30+45+20 = 95 min = 1h35 (viu "+v.slice(0,160)+")");
+  t(/3\s*sessões/.test(v), "3 sessões no mês");
+  t(/a menos que em/.test(v) && /55|0h55|55 min/.test(v), "compara com o mês anterior (150 min): 55 min a menos");
+  t(/Esteira[\s\S]*50 min/.test(v) && /Bike spinning/.test(v), "por modalidade soma Esteira 50 min");
+  const barras=w.document.querySelectorAll('[data-act="cardioIrMes"]');
+  t(barras.length===6, "gráfico tem 6 meses");
+  t(w.document.querySelector('[data-act="cardioMesMuda"][data-d="1"]').disabled, "não avança além do mês atual");
+  clique(w,'[data-act="cardioMesMuda"][data-d="-1"]'); await esperar(30);
+  v=w.document.querySelector("#view").textContent;
+  t(/2h30/.test(v) && /Corrida na rua/.test(v) && !/Bike spinning/.test(v), "mês anterior: 2h30 e só os registros dele");
+  clique(w,'[data-act="cardioIrMes"]'); await esperar(30);
+  clique(w,'[data-act="cardioVisao"][data-v="semana"]'); await esperar(30);
+  t(/na semana/.test(txt(w)), "volta para Semana");
+  clique(w,'[data-act="cardioVisao"][data-v="mes"]'); await esperar(30);
+  clique(w,'[data-act="cardioMesMuda"][data-d="-1"]'); clique(w,'[data-act="cardioMesMuda"][data-d="-1"]'); await esperar(30);
+  v=w.document.querySelector("#view").textContent;
+  t(/Nenhum cardio neste mês|0 min/.test(v) || /sessão/.test(v), "mês sem cardio não quebra");
+  fim();
+})();
