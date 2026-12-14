@@ -354,8 +354,6 @@ const LIB_RAW = [
  ["Panturrilha no leg press","Panturrilha"],
  ["Panturrilha no Smith","Panturrilha"],
  ["Panturrilha unilateral","Panturrilha"],
- ["Prancha","Core"],
- ["Prancha lateral","Core"],
  ["Abdominal supra","Abdômen"],
  ["Abdominal supra com peso","Abdômen"],
  ["Abdominal supra declinado","Abdômen"],
@@ -365,13 +363,10 @@ const LIB_RAW = [
  ["Abdominal oblíquo na polia","Abdômen"],
  ["Abdominal canivete","Abdômen"],
  ["Abdominal infra","Abdômen"],
- ["Abdominal infra no solo","Abdômen"],
  ["Abdominal infra no banco inclinado","Abdômen"],
- ["Abdominal invertido","Abdômen"],
  ["Elevação de joelhos na barra","Abdômen"],
  ["Elevação de joelhos na paralela","Abdômen"],
  ["Elevação de pernas na paralela","Abdômen"],
- ["Elevação de pernas deitado","Abdômen"],
  ["Tesoura (abdominal)","Abdômen"],
  ["Abdominal na polia","Abdômen"],
  ["Abdominal na máquina","Abdômen"],
@@ -381,8 +376,10 @@ const LIB_RAW = [
  ["Elevação de pernas na barra","Abdômen"],
  ["Russian twist","Abdômen"],
  ["Rodinha abdominal","Abdômen"],
- ["Hollow hold","Core"],
+ ["Prancha","Core"],
+ ["Prancha lateral","Core"],
  ["Prancha com elevação","Core"],
+ ["Hollow hold","Core"],
  ["Esteira","Cardio"],
  ["Caminhada inclinada","Cardio"],
  ["Bicicleta ergométrica","Cardio"],
@@ -701,6 +698,7 @@ async function load(){
 
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
    e também depois de restaurar um backup antigo. */
+const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas"};
 function migrar(){
   if(!Array.isArray(S.cardio)) S.cardio=[];
   if(!Array.isArray(S.medidas)) S.medidas=[];
@@ -740,6 +738,19 @@ function migrar(){
   if(S.active && Array.isArray(S.active.entries)) S.active.entries.forEach(arrumaSets);
   S.routines = S.routines.filter(r => r.items && r.items.length ||
       !(r.name==="Nova rotina" || r.name==="Novo treino" || r.name==="Novo dia"));   // limpa treinos vazios sem nome próprio
+  // exercícios que entraram duplicados na biblioteca (dez/2026) viram o original;
+  // se o treino já tinha o original, as séries do duplicado se juntam a ele
+  S.sessions.forEach(se => {
+    const out=[];
+    se.entries.forEach(en => {
+      const alvo=ALIAS_EX[en.exId];
+      if(!alvo){ out.push(en); return; }
+      const ja=out.find(x=>x.exId===alvo) || se.entries.find(x=>x.exId===alvo);
+      if(ja){ ja.sets=ja.sets.concat(en.sets); } else { en.exId=alvo; out.push(en); }
+    });
+    se.entries=out;
+  });
+  if(S.active) S.active.entries.forEach(en => { if(ALIAS_EX[en.exId]) en.exId=ALIAS_EX[en.exId]; });
   // programas: cada treino salvo pertence a um; o histórico antigo entra no primeiro
   if(!Array.isArray(S.programas)) S.programas=[];
   S.programas = S.programas.filter(p => obj(p) && p.id && typeof p.nome==="string" && p.nome.trim());
@@ -762,6 +773,9 @@ function migrar(){
   S.routines.forEach(r => {
     if(!Array.isArray(r.items)) r.items=[];
     r.items = r.items.filter(it => obj(it) && it.exId);
+    // duplicado da biblioteca vira o original; se o treino já tem o original, o duplicado sai
+    r.items = r.items.filter(it => { const alvo=ALIAS_EX[it.exId]; if(!alvo) return true;
+      if(r.items.some(x=>x.exId===alvo)) return false; it.exId=alvo; return true; });
     if(!r.id) r.id = uid();
     if(typeof r.name!=="string") r.name = "Treino";
     r.items.forEach(it => {
@@ -1140,7 +1154,7 @@ function vTreinar(){
   h += chipsProgramas("treinar");
   if(!lista.length){
     h += `<div class="card stack"><h3>Monte seu treino</h3>
-      <p class="muted" style="margin-top:4px">Escolha um modelo pronto e ajuste depois, ou monte a sua do zero.</p>
+      <p class="muted" style="margin-top:4px">Escolha um modelo pronto e ajuste depois, ou monte o seu do zero.</p>
       <p class="muted" style="font-size:12.5px;margin-top:2px">Ênfase</p>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px;margin-bottom:12px">
         <button class="chip ${enfaseModelo==="E"?"on":""}" data-act="enfaseModeloEsc" data-v="E">Equilibrado</button>
