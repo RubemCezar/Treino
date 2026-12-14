@@ -53,7 +53,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 21 arquivos `test_*.js` (334 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 22 arquivos `test_*.js` (339 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 
@@ -73,3 +73,5 @@ Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 - Cronômetro em segundos para prancha/isometria (hoje só reps).
 - Backup em formato de tabela para colar no Notion.
 - Exercícios pulados poderiam aparecer marcados no histórico.
+
+- Grupos musculares (dez/2026, escolha do Rubem): **Abdômen** = abdominais (supra, infra, oblíquos, elevações de perna/joelho, rodinha); **Core** = só prancha e isométricos (Prancha, Prancha lateral, Prancha com elevação, Hollow hold). O grupo é derivado da biblioteca (`exById().muscle`), então o histórico se reclassifica sozinho; exercícios criados pelo usuário mantêm o grupo que ele escolheu.
