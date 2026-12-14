@@ -625,6 +625,7 @@ let assistente = null;              // montagem de plano personalizado
 let formMed = null, cfgMed = false, medAberta = null;   // aba Medidas
 let enfaseModelo = "E";             // ênfase escolhida na hora de aplicar um modelo pronto (não é salva)
 let cardioLimite = 15;
+let cardioVisao = "semana", cardioMes = null;   // aba Cardio: Semana | Mês; mês exibido (início do mês, null = atual)
 let cardioBusca = "", cardioTodas = false;
 const mostrarResumo = () => !(S.meta && S.meta.semResumo);
 const modo = () => (S.meta && S.meta.modo) || "foco";
@@ -984,6 +985,12 @@ function resumoCardio(c){
   if(c.intensidade) partes.push(c.intensidade.toLowerCase());
   return partes.join(" · ");
 }
+function cardioDoMes(ts){
+  const d=new Date(ts), ini=new Date(d.getFullYear(),d.getMonth(),1).getTime(), fim=new Date(d.getFullYear(),d.getMonth()+1,1).getTime();
+  return S.cardio.filter(c=>c.t>=ini && c.t<fim);
+}
+const minCardio = lista => lista.reduce((a,c)=>a+(+c.min||0),0);
+function horasMin(m){ return m+" min"; }   // tudo em minutos, escolha do Rubem
 function semanaCardio(){
   const now=new Date(); const day=(now.getDay()+6)%7;
   const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-day).getTime();
@@ -1729,17 +1736,70 @@ function meusExerciciosCard(){
 }
 
 function vCardio(){
-  const sem=semanaCardio();
-  let h = `<div class="stats dois stack">
+  const mesTs = cardioMes || inicioMes(Date.now());
+  const noMes = cardioVisao==="mes";
+  let h = `<div class="row stack" style="gap:6px">
+      <button class="chip ${!noMes?"on":""}" data-act="cardioVisao" data-v="semana" aria-pressed="${!noMes}">Semana</button>
+      <button class="chip ${noMes?"on":""}" data-act="cardioVisao" data-v="mes" aria-pressed="${noMes}">Mês</button></div>`;
+  if(!noMes){
+    const sem=semanaCardio();
+    h += `<div class="stats dois stack">
       <div class="stat"><b>${sem.count}</b><span>na semana</span></div>
       <div class="stat"><b>${sem.min}</b><span>minutos na semana</span></div>
-    </div>
-    <div class="stack"><button class="btn wide primary" data-act="novoCardio">+ Registrar cardio</button></div>`;
+    </div>`;
+  } else {
+    const doMes=cardioDoMes(mesTs), total=minCardio(doMes);
+    const ant=new Date(new Date(mesTs).getFullYear(), new Date(mesTs).getMonth()-1, 1).getTime();
+    const totAnt=minCardio(cardioDoMes(ant)), nomeAnt=new Date(ant).toLocaleDateString("pt-BR",{month:"long"});
+    const nome=new Date(mesTs).toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+    const atual = difMeses(mesTs)>=0;
+    const dif=total-totAnt;
+    h += `<div class="between stack">
+        <button class="btn sm" data-act="cardioMesMuda" data-d="-1" aria-label="Mês anterior">◀</button>
+        <h2>${esc(nome.charAt(0).toUpperCase()+nome.slice(1))}</h2>
+        <button class="btn sm" data-act="cardioMesMuda" data-d="1" ${atual?"disabled":""} aria-label="Próximo mês">▶</button></div>
+      <div class="stats dois stack">
+        <div class="stat"><b>${horasMin(total)}</b><span>de cardio no mês</span></div>
+        <div class="stat"><b>${doMes.length}</b><span>${doMes.length===1?"sessão":"sessões"}</span></div></div>
+      <p class="muted stack" style="font-size:12.5px;text-align:center">${
+        !totAnt && !total ? "Sem cardio neste mês nem no anterior."
+        : !totAnt ? "Sem cardio em "+esc(nomeAnt)+" para comparar."
+        : Math.abs(dif)<1 ? "Igual a "+esc(nomeAnt)+"."
+        : (dif>0?"▲ ":"▼ ")+horasMin(Math.abs(dif))+(dif>0?" a mais":" a menos")+" que em "+esc(nomeAnt)+"."}</p>`;
+    // últimos 6 meses terminando no mês exibido (toque numa barra abre aquele mês)
+    const meses=[]; const b=new Date(mesTs);
+    for(let k=5;k>=0;k--){ const d=new Date(b.getFullYear(), b.getMonth()-k, 1); meses.push({ts:d.getTime(), min:minCardio(cardioDoMes(d.getTime())),
+      nome:d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","")}); }
+    const mx=Math.max(1,...meses.map(m=>m.min));
+    h += `<div class="card stack"><h3>Últimos 6 meses</h3>
+      <div style="display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:12px">
+        ${meses.map(m=>`<button data-act="cardioIrMes" data-ts="${m.ts}" aria-label="${m.nome}: ${horasMin(m.min)}"
+          style="flex:1;border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font:inherit;color:var(--muted)">
+          <span class="tnum" style="font-size:11px;margin-bottom:3px">${m.min||""}</span>
+          <span style="width:100%;height:${m.min?Math.max(3,Math.round(m.min/mx*86)):2}px;border-radius:5px 5px 2px 2px;background:${m.ts===mesTs?"var(--blue)":(m.min?"var(--blue-line)":"var(--track)")}"></span></button>`).join("")}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:6px">${meses.map(m=>`<span class="muted" style="flex:1;text-align:center;font-size:11.5px;${m.ts===mesTs?"color:var(--blue);font-weight:600":""}">${m.nome}</span>`).join("")}</div>
+      <p class="muted" style="font-size:12px;margin-top:8px">Minutos de cardio por mês. Toque numa barra para abrir o mês.</p></div>`;
+    // por modalidade
+    const porTipo={}; doMes.forEach(c=>{ porTipo[c.tipo]=(porTipo[c.tipo]||0)+(+c.min||0); });
+    const tipos=Object.entries(porTipo).sort((a,b)=>b[1]-a[1]);
+    if(tipos.length){ const m2=tipos[0][1];
+      h += `<div class="card stack"><h3>Por modalidade</h3><div style="margin-top:10px">${tipos.map(([tp,mn])=>`
+        <div class="row" style="gap:8px;padding:3px 0">
+          <span class="ellip" class="muted" style="width:104px;font-size:13px;flex:none">${esc(tp)}</span>
+          <span style="flex:1;height:8px;background:var(--track);border-radius:99px;overflow:hidden;display:block">
+            <span style="display:block;height:100%;width:${Math.round(mn/m2*100)}%;background:var(--green);border-radius:99px"></span></span>
+          <span class="tnum" style="width:58px;text-align:right;font-size:13px">${horasMin(mn)}</span></div>`).join("")}</div></div>`;
+    }
+  }
+  h += `<div class="stack"><button class="btn wide primary" data-act="novoCardio">+ Registrar cardio</button></div>`;
 
   if(!S.cardio.length){
     return h + `<div class="empty">Nenhum cardio registrado ainda.<br>Esteira, bike, corrida — o que você fizer entra aqui e aparece no calendário.</div>`;
   }
-  const lista=S.cardio.slice().sort((a,b)=>b.t-a.t).slice(0, cardioLimite);
+  const todos = (noMes ? cardioDoMes(mesTs) : S.cardio).slice().sort((a,b)=>b.t-a.t);
+  if(!todos.length) return h + `<div class="empty">Nenhum cardio neste mês.</div>`;
+  const lista=todos.slice(0, cardioLimite);
   h += `<h2 class="stack">Registros</h2>`;
   lista.forEach(c => {
     h += `<div class="card stack" style="padding:12px 14px">
@@ -1752,8 +1812,8 @@ function vCardio(){
         <button class="btn sm" data-act="editCardio" data-id="${c.id}">Editar</button>
       </div></div>`;
   });
-  if(S.cardio.length>lista.length){
-    h += `<div class="stack"><button class="btn wide" data-act="maisCardio">Ver mais (${pl(S.cardio.length-lista.length,"restante","restantes")})</button></div>`;
+  if(todos.length>lista.length){
+    h += `<div class="stack"><button class="btn wide" data-act="maisCardio">Ver mais (${pl(todos.length-lista.length,"restante","restantes")})</button></div>`;
   }
   return h;
 }
@@ -2711,6 +2771,11 @@ document.addEventListener("click", ev => {
         () => { S.cardio=S.cardio.filter(x=>x.id!==id0); save(); render(); toast("Cardio apagado."); });
       break; }
     case "maisCardio": cardioLimite += 25; render(); break;
+    case "cardioVisao": cardioVisao=t.dataset.v; cardioLimite=15; render(); break;
+    case "cardioMesMuda": { const b=new Date(cardioMes||inicioMes(Date.now()));
+      const alvo=new Date(b.getFullYear(), b.getMonth()+(+t.dataset.d), 1).getTime();
+      if(difMeses(alvo)>0) break; cardioMes=alvo; cardioLimite=15; render(); break; }
+    case "cardioIrMes": cardioMes=+t.dataset.ts; cardioLimite=15; render(); break;
     case "usarModeloDia": { const sp=splitsAtuais().find(x=>x.k===t.dataset.sp); if(!sp) break;
       const rt=S.routines.find(x=>x.id===editingId); if(!rt) break;
       const nomeAtual = (rt.name==="Novo dia" || rt.name==="Novo treino") ? sp.nome : rt.name;
