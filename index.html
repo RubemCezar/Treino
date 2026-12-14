@@ -717,6 +717,10 @@ function migrar(){
   });
   S.medidas = S.medidas.filter(obj).filter(r => { if(!obj(r.valores)) r.valores={}; return typeof r.t==="number"; });
   S.cardio = S.cardio.filter(c => obj(c) && typeof c.t==="number");
+  S.cardio.forEach(c => {   // registro antigo/quebrado: sem modalidade vira "Outro", minutos viram número
+    if(typeof c.tipo!=="string" || !c.tipo.trim()) c.tipo="Outro";
+    c.min = Math.max(0, parseInt(c.min,10) || 0);
+  });
   S.custom = S.custom.filter(c => obj(c) && c.id && typeof c.name==="string");
   S.routines = S.routines.filter(obj);
   if(S.active && (!obj(S.active) || !Array.isArray(S.active.entries))) S.active=null;
@@ -1769,7 +1773,7 @@ function vCardio(){
     // últimos 6 meses terminando no mês exibido (toque numa barra abre aquele mês)
     const meses=[]; const b=new Date(mesTs);
     for(let k=5;k>=0;k--){ const d=new Date(b.getFullYear(), b.getMonth()-k, 1); meses.push({ts:d.getTime(), min:minCardio(cardioDoMes(d.getTime())),
-      nome:d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","")}); }
+      nome:d.toLocaleDateString("pt-BR",{month:"short"}).replace(".","")+(d.getMonth()===0?" "+String(d.getFullYear()).slice(2):"")}); }
     const mx=Math.max(1,...meses.map(m=>m.min));
     h += `<div class="card stack"><h3>Últimos 6 meses</h3>
       <div style="display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:12px">
@@ -2303,7 +2307,7 @@ function renderFloat(){
           ${INTENSIDADES.map(i=>`<button class="chip ${c.intensidade===i?"on":""}" data-act="cardioInt" data-v="${i}">${i}</button>`).join("")}
         </div>
         <label class="muted" style="font-size:12.5px;display:block;margin-top:16px">Data
-          <input class="field" style="margin-top:4px" type="date" id="cData" value="${iso}"></label>
+          <input class="field" style="margin-top:4px" type="date" id="cData" value="${iso}" max="${(()=>{const h=new Date();return new Date(h.getTime()-h.getTimezoneOffset()*60000).toISOString().slice(0,10);})()}"></label>
         <label class="muted" style="font-size:12.5px;display:block;margin-top:16px">Anotação
           <input class="field" style="margin-top:4px" id="cNota" value="${esc(c.nota||"")}" placeholder="Inclinação, esteira 3, sensação..."></label>
         <button class="btn wide primary stack" data-act="salvarCardio">${c.id?"Salvar":"Registrar"}</button>
@@ -2757,6 +2761,7 @@ document.addEventListener("click", ev => {
       lerFormCardio();
       const bruto=parseInt(formCardio.min,10);
       if(!(bruto>0)){ toast("Informe a duração em minutos."); break; }
+      { const h=new Date(); if(formCardio.t >= new Date(h.getFullYear(),h.getMonth(),h.getDate()+1).getTime()){ toast("A data não pode ser no futuro."); break; } }
       const min=Math.min(600, bruto);
       const reg={id: formCardio.id || uid(), tipo: formCardio.tipo || "Outro", min,
                  km: Math.max(0, num(formCardio.km)), intensidade: formCardio.intensidade||"",

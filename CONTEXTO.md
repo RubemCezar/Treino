@@ -53,7 +53,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 23 arquivos `test_*.js` (352 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 24 arquivos `test_*.js` (357 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 
@@ -76,4 +76,4 @@ Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
 - Grupos musculares (dez/2026, escolha do Rubem): **Abdômen** = abdominais (supra, infra, oblíquos, elevações de perna/joelho, rodinha); **Core** = só prancha e isométricos (Prancha, Prancha lateral, Prancha com elevação, Hollow hold). Nomes duplicados que existiram por um dia (Abdominal infra no solo, Abdominal invertido → Abdominal infra; Elevação de pernas deitado → Elevação de pernas) são convertidos em `migrar()` via `ALIAS_EX`. O grupo é derivado da biblioteca (`exById().muscle`), então o histórico se reclassifica sozinho; exercícios criados pelo usuário mantêm o grupo que ele escolheu.
 
-- Cardio: a aba tem **Semana | Mês**. Mês = total de minutos, sempre em minutos, nunca em horas (só minutos, sem km/meta, escolha do Rubem), nº de sessões, comparação com o mês anterior, gráfico dos últimos 6 meses (toque na barra abre o mês), barras por modalidade e a lista de registros do mês. Estado de tela `cardioVisao`/`cardioMes` não é salvo; nenhum campo novo nos dados.
+- Cardio: a aba tem **Semana | Mês**. Mês = total de minutos, sempre em minutos, nunca em horas (só minutos, sem km/meta, escolha do Rubem), nº de sessões, comparação com o mês anterior, gráfico dos últimos 6 meses (toque na barra abre o mês), barras por modalidade e a lista de registros do mês. Estado de tela `cardioVisao`/`cardioMes` não é salvo; nenhum campo novo nos dados. Cardio não aceita data no futuro (`max` no campo + aviso); `migrar()` normaliza cardio antigo (sem modalidade → "Outro", minutos → número). Rótulo de janeiro no gráfico leva o ano ("jan 26").
