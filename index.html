@@ -990,7 +990,7 @@ function cardioDoMes(ts){
   return S.cardio.filter(c=>c.t>=ini && c.t<fim);
 }
 const minCardio = lista => lista.reduce((a,c)=>a+(+c.min||0),0);
-function horasMin(m){ return m>=60 ? Math.floor(m/60)+"h"+String(m%60).padStart(2,"0") : m+" min"; }
+function horasMin(m){ return m+" min"; }   // tudo em minutos, escolha do Rubem
 function semanaCardio(){
   const now=new Date(); const day=(now.getDay()+6)%7;
   const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-day).getTime();
