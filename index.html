@@ -245,7 +245,11 @@ const LIB_RAW = [
  ["Puxada frontal na polia","Costas"],
  ["Puxada supinada na polia","Costas"],
  ["Puxada com triângulo","Costas"],
- ["Puxada pegada neutra","Costas"],
+ ["Puxada fechada","Costas"],
+ ["Puxada aberta na polia","Costas"],
+ ["Puxada atrás da nuca","Costas"],
+ ["Puxada unilateral na polia","Costas"],
+ ["Puxada articulada na máquina","Costas"],
  ["Remada curvada com barra","Costas"],
  ["Remada curvada supinada","Costas"],
  ["Remada curvada com halteres","Costas"],
@@ -699,7 +703,7 @@ async function load(){
 
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
    e também depois de restaurar um backup antigo. */
-const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas"};
+const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas", puxada_pegada_neutra:"puxada_fechada"};
 function migrar(){
   if(!Array.isArray(S.cardio)) S.cardio=[];
   if(!Array.isArray(S.medidas)) S.medidas=[];
