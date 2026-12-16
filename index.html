@@ -122,6 +122,7 @@
   .sheet .body{overflow:auto;padding:12px 16px 20px}
   .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
   .pick:hover{background:var(--hover)}
+  .btn.vbtn,.vbtn{flex:none;width:34px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px;border-radius:8px}
   /* vídeo de execução */
   .video-frame{position:relative;width:100%;aspect-ratio:16/9;background:var(--bar-bg);border-radius:10px;overflow:hidden}
   .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -815,6 +816,13 @@ function botaoVideo(exId, nome){
   return temVideo(exId) ? `<button class="btn ghost sm" data-act="verVideo" data-id="${esc(exId)}"
           aria-label="Ver vídeo de execução de ${esc(nome)}" style="white-space:nowrap;flex:none;padding:4px 8px">▶ Vídeo</button>` : "";
 }
+/* Fora do treino (busca, dia aberto, editor) o botão é só o ▶, à direita e longe do nome.
+   Com reservar, exercício sem vídeo ganha um espaço do mesmo tamanho, para a coluna não pular. */
+function botaoVideoCurto(exId, nome, reservar){
+  if(!temVideo(exId)) return reservar ? `<span class="vbtn" aria-hidden="true" style="visibility:hidden"></span>` : "";
+  return `<button class="btn ghost vbtn" data-act="verVideo" data-id="${esc(exId)}"
+          aria-label="Ver vídeo de execução de ${esc(nome)}" title="Vídeo de execução">▶</button>`;
+}
 
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
    e também depois de restaurar um backup antigo. */
@@ -1339,6 +1347,7 @@ function vTreinar(){
     lista.forEach((r,idx) => {
       const lastDone = S.sessions.filter(x=>x.routineId===r.id).slice(-1)[0];
       const aberta = rotinaAberta===r.id;
+      const comV = aberta && r.items.some(x=>temVideo(x.exId));   // reserva a coluna do ▶ só se algum exercício tem vídeo
       const ehProximo = r.id===proximo && lista.length>1;
       h += `<div class="card stack arrastavel" data-arrastar="${idx}" data-lista="rotinas"
         style="padding:12px 14px${ehProximo?";border-left:3px solid var(--blue)":""}">
@@ -1353,9 +1362,9 @@ function vTreinar(){
             : `<button class="btn ${emAndamento===null&&(ehProximo||lista.length===1)?"primary":""}" data-act="start" data-id="${r.id}">Treinar</button>`}
         </div>
         ${aberta ? `<div class="sep"></div>` + (r.items.length
-          ? r.items.map(it=>`<div class="between" style="padding:4px 0">
+          ? r.items.map(it=>`<div class="between" style="padding:${comV?"2px":"4px"} 0;gap:8px">
               <span class="ellip grow">${esc(exById(it.exId).name)}</span>
-              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${esc(it.reps||"—")}</span></div>`).join("")
+              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}</div>`).join("")
           : `<p class="muted" style="font-size:13px">Dia sem exercícios ainda.</p>`) +
           `<div class="row" style="margin-top:10px;gap:6px">
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="-1" ${idx===0?"disabled":""} aria-label="Antes na sequência">↑</button>
@@ -1644,6 +1653,7 @@ function vEdit(){
       <div class="between"><div class="grow"><h3 class="ellip">${esc(ex.name)}</h3>
         <p class="muted" style="font-size:12.5px">${esc(ex.muscle)}</p></div>
         <div class="row" style="gap:4px">
+          ${botaoVideoCurto(it.exId,ex.name,false)}
           <button class="btn sm" data-act="moveEx" data-i="${i}" data-d="-1" ${i===0?"disabled":""} aria-label="Subir">↑</button>
           <button class="btn sm" data-act="moveEx" data-i="${i}" data-d="1" ${i===r.items.length-1?"disabled":""} aria-label="Descer">↓</button>
           <button class="btn sm danger" data-act="rmItem" data-i="${i}">×</button>
@@ -2192,11 +2202,11 @@ function renderPicker(){
         ${(!q && !picker.muscle && recentesIds(6).length) ? `
           <p class="muted" style="font-size:12.5px;margin-top:14px">Usados recentemente</p>
           <div>${recentesIds(6).map(id=>exById(id)).map(e=>`<div class="pick" data-act="choose" data-id="${e.id}">
-              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span></div>`).join("")}</div>
+              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span>${botaoVideoCurto(e.id,e.name,true)}</div>`).join("")}</div>
           <p class="muted" style="font-size:12.5px;margin-top:16px">Todos os exercícios</p>` : ""}
         <div style="margin-top:10px">
           ${list.map(e=>`<div class="pick" data-act="choose" data-id="${e.id}" role="button" tabindex="0">
-              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span></div>`).join("")
+              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span>${botaoVideoCurto(e.id,e.name,true)}</div>`).join("")
             || `<div class="empty">Nada encontrado.</div>`}
         </div>
         ${picker.q ? `<button class="btn wide stack" data-act="newEx">Criar “${esc(picker.q)}” como exercício novo</button>` : ""}
