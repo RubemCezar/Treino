@@ -24,12 +24,12 @@ const {build,esperar,clique,txt,lista,t,fim,mem} = require("./harness.js");
   t(!!b && /Vídeo/.test(b.textContent), "card em foco mostra o botão ▶ Vídeo");
   clique(w,'#foco [data-act="verVideo"]'); await esperar(20);
   let ifr=host().querySelector("iframe");
-  t(!!ifr && /^https:\/\/www\.youtube-nocookie\.com\/embed\/I_uBK4DDflU\?/.test(ifr.getAttribute("src")), "abre o 1º vídeo da Cadeira extensora embutido (nocookie)");
+  t(!!ifr && /^https:\/\/www\.youtube-nocookie\.com\/embed\/el3oHblB5DM\?/.test(ifr.getAttribute("src")), "abre o vídeo da Cadeira extensora que toca embutido (nocookie)");
   t(ifr && ifr.hasAttribute("allowfullscreen") && /picture-in-picture/.test(ifr.getAttribute("allow")||""), "player permite tela cheia");
   t(host().querySelectorAll("iframe").length===1 && !host().querySelector('[data-act="trocarVideo"]'), "um vídeo só, sem escolha entre vídeos");
-  t(/Como fazer CADEIRA EXTENSORA/.test(host().textContent) && /Laércio Refundini · 8:36/.test(host().textContent), "mostra título, canal e duração do vídeo");
-  t(!/Leandro Twin/.test(host().textContent), "os outros vídeos da página não aparecem");
-  const a=host().querySelector('a[href^="https://www.youtube.com/watch?v=I_uBK4DDflU"]');
+  t(/Como fazer cadeira extensora/.test(host().textContent) && /Leandro Twin · 1:45/.test(host().textContent), "mostra título, canal e duração do vídeo");
+  t(!/Laércio Refundini|CADEIRA EXTENSORA/.test(host().textContent), "os outros vídeos da página não aparecem");
+  const a=host().querySelector('a[href^="https://www.youtube.com/watch?v=el3oHblB5DM"]');
   t(!!a && a.target==="_blank" && /noopener/.test(a.rel), "link alternativo para abrir no YouTube");
   t(/Cadeira extensora/.test(host().querySelector("h2").textContent), "título da folha é o exercício");
 
@@ -118,5 +118,12 @@ const {build,esperar,clique,txt,lista,t,fim,mem} = require("./harness.js");
   t(h2().innerHTML==="", "id sem vídeo não abre folha");
   t(erros2.length===0, "rodada 2 sem erro no console ("+erros2.join(" | ")+")");
   w2.close();
+
+  // os vídeos que o dono não deixa tocar fora do YouTube (conferidos em 16/12/2026) não estão no app
+  const fonte=require("fs").readFileSync(require("path").join(__dirname,"..","index.html"),"utf8");
+  const bloqueados=["fG_03xSzT2s","I_uBK4DDflU","Ky_JXqloq0w","J1YnmuweOkM","vpHr5eIvEUE","G3DXKpk5AJA","Drr7NpnjssA",
+    "RYCqCZhHh74","6GClLap3WCA","eExkqrHKyE8","FHyZEuRpSg4","TrstlpLLJSs","0v8rKNcmMFM","hzvwXKUDWIc"];
+  const achados=bloqueados.filter(id=>fonte.includes(id));
+  t(achados.length===0, "nenhum vídeo bloqueado para incorporar no app ("+achados.join(",")+")");
   fim();
 })();
