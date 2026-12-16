@@ -122,6 +122,11 @@
   .sheet .body{overflow:auto;padding:12px 16px 20px}
   .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
   .pick:hover{background:var(--hover)}
+  /* vídeo de execução */
+  .video-frame{position:relative;width:100%;aspect-ratio:16/9;background:var(--bar-bg);border-radius:10px;overflow:hidden}
+  .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .video-off{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;
+             background:var(--track);color:var(--muted);border-radius:10px;padding:16px;font-size:14px}
   .emtreino{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-b) + 8px);z-index:9;width:calc(100% - 32px);max-width:608px;
         background:var(--bar-bg);color:var(--bar-fg);border-radius:12px;padding:9px 12px;display:flex;align-items:center;gap:10px;
         box-shadow:0 6px 22px rgba(17,20,24,.22)}
@@ -204,6 +209,7 @@
 </div>
 <nav id="nav"></nav>
 <div id="float"></div>
+<div id="video"></div>
 
 <script>
 (function(){
@@ -614,6 +620,7 @@ let ultimoMexido = null;    // não recolhe o exercício em uso sob o dedo
 let naSessao = false;       // ao abrir o app, começa sempre na página inicial
 let focoIdx = 0;            // exercício em foco na sessão
 let progSheet = null;       // exercício com o gráfico de progressão aberto
+let videoEx = null;         // {exId}: vídeo de execução aberto (fica fora de renderFloat, senão o player recomeça)
 let voltarPara = "treinar"; // de onde configurações/calendário foram abertos
 let calMes = null, calDia = null;   // mês exibido e dia selecionado no calendário
 let rotinaAberta = null;            // rotina expandida na tela inicial
@@ -700,6 +707,113 @@ async function load(){
   }
   if(!S.meta) S.meta={lastBackup:0, lastBackupCount:0};
   migrar();
+}
+
+/* ---------- vídeos de execução (YouTube) ----------
+   Fonte: página "Mapa do Treino Novo" (15/12/2026). Ficam no código, não em S: não entram
+   no backup nem passam por migrar(). Chave = id do exercício na biblioteca ou slug do nome
+   (assim um exercício criado com o mesmo nome da página também acha o vídeo). */
+const VIDEOS = {
+ "0v8rKNcmMFM":["AGACHAMENTO HACK: ERROS e DICAS", "Laércio Refundini", "8:58"],
+ "2-ULaRrQa7c":["Como fazer mesa flexora", "Leandro Twin", "2:10"],
+ "3vbYw9xklBc":["Como Fazer a ELEVAÇÃO LATERAL Na Polia", "Laércio Refundini", "0:44"],
+ "6GClLap3WCA":["Como Fazer ROSCA MARTELO Perfeita", "Laércio Refundini", "7:07"],
+ "9-V1xBBCRW4":["ROSCA BANCO 45 - 3 DICAS PARA FAZER CERTO", "Fit Nerdz", "6:52"],
+ "9FFLBDWXSZA":["Como realizar perfeitamente puxada costas", "Leandro Twin", "8:18"],
+ "CXE0xFEv9K4":["PUXADA TRIÂNGULO - 3 DICAS PARA FAZER CERTO", "Fit Nerdz", "4:25"],
+ "Drr7NpnjssA":["Como Fazer ROSCA SCOTT - 5 Erros", "Laércio Refundini", "6:43"],
+ "Ed1jFL_2464":["ELEVAÇÃO FRONTAL NA POLIA - COMO FAZER CORRETAMENTE?", "Miqueias Alves Personal", "1:15"],
+ "FHyZEuRpSg4":["ROSCA DIRETA: Como Fazer a Rosca Direta", "Laércio Refundini", "6:45"],
+ "G3DXKpk5AJA":["Como Fazer o CRUCIFIXO INVERTIDO", "Laércio Refundini", "8:43"],
+ "I_uBK4DDflU":["Como fazer CADEIRA EXTENSORA Para Ativar ao Máximo", "Laércio Refundini", "8:36"],
+ "J1YnmuweOkM":["Como Fazer o Crucifixo Máquina", "Laércio Refundini", "5:43"],
+ "Ky_JXqloq0w":["Como Fazer o SUPINO INCLINADO COM HALTERES do Jeito Certo!", "Laércio Refundini", "8:14"],
+ "OvJg06EC2YE":["PANTURRILHA NO LEG HORIZONTAL - COMO FAZER", "Miqueias Alves Personal", "2:35"],
+ "QUcXXwxa6hE":["CRUCIFIXO NA POLIA BAIXA (SUPERIOR DO PEITO) - APRENDA COMO FAZER", "Miqueias Alves Personal", "1:18"],
+ "QyvIEdEHzHc":["Como fazer remada máquina", "Leandro Twin", "1:52"],
+ "RYCqCZhHh74":["Como Fazer a CADEIRA FLEXORA (Como MAXIMIZAR)", "Laércio Refundini", "8:06"],
+ "TrstlpLLJSs":["Como Fazer o AGACHAMENTO NO SMITH", "Laércio Refundini", "10:12"],
+ "Wf602gn_9zU":["Como fazer cadeira adutora", "Leandro Twin", "1:35"],
+ "XmHlIJtEPN4":["A Verdade Sobre o Pull Over com Cabo", "Waldemar Guimarães", "9:13"],
+ "bKSvckCwvh4":["Como Fazer o Supino Máquina (Aprenda em 2 Minutos)", "Laércio Refundini", "2:32"],
+ "cAwjHUklmig":["Como Fazer DESENVOLVIMENTO SENTADO na Máquina", "Miqueias Alves Personal", "2:44"],
+ "dw2tBXAZ_dU":["Como Fazer Abdominal Paralela: 4 Dicas", "Canal do Personal Tv", "3:23"],
+ "e2gmqTG1OgQ":["Como fazer cadeira abdutora", "Leandro Twin", "1:14"],
+ "eExkqrHKyE8":["Leg Press Horizontal: Evite Estes ERROS", "Laércio Refundini", "7:39"],
+ "f8AVh4VBbos":["Como Fazer a REMADA BAIXA (Aprenda em 1 Minuto)", "Laércio Refundini", "1:20"],
+ "fG_03xSzT2s":["Como Fazer Supino Reto Corretamente!", "Laércio Refundini", "6:37"],
+ "lqW5XTNBVl4":["Como fazer: Remada T com apoio no peito", "BEN MIGHTY", "1:56"],
+ "nTTTjbA0TSU":["Como fazer tríceps pulley unilateral", "Leandro Twin", "2:04"],
+ "pR7WtwTOOTw":["Abdominal na máquina (flexão de tronco)", "FISIculturismo.com.br", "2:50"],
+ "pdMWt71MPlw":["Como fazer o Crossover (Aprenda em 1 Minuto)", "Laércio Refundini", "1:06"],
+ "ptK0azwOXwM":["Como fazer elevação pélvica", "Leandro Twin", "4:08"],
+ "qFXojXa-RCU":["Landmine Press para a saúde dos ombros", "mountaindog1", "1:12"],
+ "qNRqGqESAWU":["Como fazer abdominal prancha", "Leandro Twin", "1:55"],
+ "re-ILvqD1RE":["Como fazer o Pulley Tríceps (Aprenda em 2 Minutos)", "Laércio Refundini", "2:08"],
+ "s20MPQbKIHQ":["SUPINO INCLINADO MÁQUINA: como fazer corretamente - EXECUÇÃO", "LELEO MONTEIRO", "1:29"],
+ "tPiLhI7TkLE":["Como fazer PANTURRILHA EM PÉ NA MÁQUINA", "Lukas Rodrigues Treinador", "5:14"],
+ "u1E3_u2gJYE":["Como fazer stiff", "Leandro Twin", "3:37"],
+ "u4sEGN7FlzQ":["Extensões de tríceps com cabo acima da cabeça", "Leo Fanner", "5:05"],
+ "yIIVjqhl3OU":["COMO FAZER O EXERCÍCIO SUPINO INCLINADO ARTICULADO", "Personal Maurício Moraes", "3:07"],
+ "z0rx9swRDR0":["Como fazer extensão lombar", "Leandro Twin", "1:41"],
+ "zd5UnlWn-FA":["TUDO SOBRE AGACHAMENTO PÊNDULO", "Gustavo Castro", "7:09"]
+};
+const VIDEOS_EX = {};   // um vídeo por exercício (o 1º que a página listava)
+[
+ [["abdominal_maquina", "abdominal_na_maquina", "abdominal_com_carga_maquina_ou_polia_alta"],"pR7WtwTOOTw"],
+ [["supino_inclinado_30_halteres_pegada_neutra", "supino_inclinado_com_halteres"],"Ky_JXqloq0w"],
+ [["supino_inclinado_na_maquina_com_alcas_neutras", "supino_inclinado_na_maquina"],"s20MPQbKIHQ"],
+ [["supino_inclinado_articulado"],"yIIVjqhl3OU"],
+ [["cross_over_polia_baixa_de_baixo_para_cima", "crucifixo_no_cabo_polia_baixa_de_baixo_para_cima", "crossover_na_polia_baixa"],"QUcXXwxa6hE"],
+ [["elevacao_frontal_polia_baixa_pegada_neutra", "elevacao_frontal_na_polia", "elevacao_frontal_na_corda"],"Ed1jFL_2464"],
+ [["desenvolvimento_na_maquina_alcas_neutras", "desenvolvimento_maquina", "desenvolvimento_na_maquina"],"cAwjHUklmig"],
+ [["landmine_press_um_braco"],"qFXojXa-RCU"],
+ [["abdominal_infra_na_paralela"],"dw2tBXAZ_dU"],
+ [["supino_reto_maquina_pegada_neutra_se_possivel", "supino_reto_maquina", "supino_reto_na_maquina"],"bKSvckCwvh4"],
+ [["crucifixo_maquina", "crucifixo_na_maquina", "peck_deck"],"J1YnmuweOkM"],
+ [["elevacao_lateral_polia_baixa", "elevacao_lateral_halter_ou_polia_baixa", "elevacao_lateral_na_polia"],"3vbYw9xklBc"],
+ [["triceps_frances_na_polia_unilateral", "triceps_frances_na_polia_baixa_corda", "extensao_de_triceps_acima_da_cabeca_no_cabo_polia_baixa_corda"],"u4sEGN7FlzQ"],
+ [["triceps_corda", "triceps_pushdown_corda_polia_alta", "triceps_na_polia_com_corda"],"re-ILvqD1RE"],
+ [["triceps_unilateral_na_polia"],"nTTTjbA0TSU"],
+ [["puxada_fechada_ou_neutra", "puxada_fechada", "puxada_com_triangulo"],"CXE0xFEv9K4"],
+ [["remada_t_bar_com_apoio_no_peito", "remada_t_bar", "remada_cavalinho"],"lqW5XTNBVl4"],
+ [["remada_baixa_pegada_estreita_ou_neutra_polia_baixa", "remada_baixa_fechada_neutra", "remada_baixa_pegada_larga_polia_baixa", "remada_baixa_na_polia"],"f8AVh4VBbos"],
+ [["remada_na_maquina"],"QyvIEdEHzHc"],
+ [["crucifixo_inverso_maquina", "crucifixo_inverso_maquina_ou_cabo_polia_alta", "crucifixo_inverso", "crucifixo_invertido", "crucifixo_invertido_na_maquina"],"G3DXKpk5AJA"],
+ [["rosca_scott"],"Drr7NpnjssA"],
+ [["extensao_lombar_maquina_pelve_fixa"],"z0rx9swRDR0"],
+ [["cadeira_flexora_sentada", "cadeira_flexora"],"RYCqCZhHh74"],
+ [["elevacao_pelvica_hip_thrust", "elevacao_pelvica"],"ptK0azwOXwM"],
+ [["cadeira_abdutora"],"e2gmqTG1OgQ"],
+ [["cadeira_extensora"],"I_uBK4DDflU"],
+ [["agachamento_pendulo"],"zd5UnlWn-FA"],
+ [["cadeira_adutora"],"Wf602gn_9zU"],
+ [["panturrilha_joelho_estendido", "panturrilha_em_pe_maquina", "panturrilha_em_pe_na_maquina", "panturrilha_em_pe"],"tPiLhI7TkLE"],
+ [["prancha_frontal", "prancha"],"qNRqGqESAWU"],
+ [["cross_over_polia_media", "crucifixo_no_cabo_polia_media", "crucifixo", "crossover_na_polia"],"pdMWt71MPlw"],
+ [["puxada_frontal_aberta", "puxada_frontal_na_polia", "puxada_aberta_na_polia"],"9FFLBDWXSZA"],
+ [["pullover_no_cabo_braco_estendido_polia_alta", "pulldown_com_bracos_estendidos", "pullover_na_polia"],"XmHlIJtEPN4"],
+ [["rosca_inclinada_halter", "rosca_no_banco_inclinado"],"9-V1xBBCRW4"],
+ [["rosca_martelo"],"6GClLap3WCA"],
+ [["stiff_com_barra", "stiff"],"u1E3_u2gJYE"],
+ [["mesa_flexora_deitada", "mesa_flexora"],"2-ULaRrQa7c"],
+ [["leg_press_horizontal_bilateral", "leg_press", "leg_press_horizontal"],"eExkqrHKyE8"],
+ [["supino_reto", "supino_reto_com_barra"],"fG_03xSzT2s"],
+ [["rosca_direta_barra_w", "rosca_direta_com_barra_w"],"FHyZEuRpSg4"],
+ [["panturrilha_no_leg_press"],"OvJg06EC2YE"],
+ [["agachamento_no_smith"],"TrstlpLLJSs"],
+ [["agachamento_hack"],"0v8rKNcmMFM"]
+].forEach(([chaves,id]) => chaves.forEach(k => { VIDEOS_EX[k]=id; }));
+function videoDoExercicio(exId){
+  const proprio = (o,k) => Object.prototype.hasOwnProperty.call(o,k) ? o[k] : undefined;
+  const id = proprio(ALIAS_EX, exId) || exId;
+  const v = proprio(VIDEOS_EX, id) || proprio(VIDEOS_EX, slug(exById(id).name));
+  return typeof v==="string" && proprio(VIDEOS, v) ? v : null;
+}
+const temVideo = exId => !!videoDoExercicio(exId);
+function botaoVideo(exId, nome){
+  return temVideo(exId) ? `<button class="btn ghost sm" data-act="verVideo" data-id="${esc(exId)}"
+          aria-label="Ver vídeo de execução de ${esc(nome)}" style="white-space:nowrap;flex:none;padding:4px 8px">▶ Vídeo</button>` : "";
 }
 
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
@@ -1053,6 +1167,35 @@ function desenharToast(){
   host.querySelectorAll(".toast").forEach(e=>e.remove());
   if(toastMsg) host.insertAdjacentHTML("beforeend", `<div class="toast" role="status" aria-live="polite">${esc(toastMsg)}</div>`);
 }
+/* A folha do vídeo tem camada própria (#video): renderFloat() redesenha tudo em #float
+   (fim do descanso, aviso, barra do treino) e isso recarregaria o player do meio do vídeo. */
+/* A folha cobre a barra do descanso; o tempo aparece no cabeçalho dela e é
+   atualizado no lugar pelo relógio (sem redesenhar o player). */
+const restoVideo = () => restEnd ? "descanso "+mmss((restEnd-Date.now())/1000) : "";
+function desenharVideo(){
+  const host=$("#video"); if(!host) return;
+  host.innerHTML="";
+  if(!videoEx) return;
+  const vid=videoDoExercicio(videoEx.exId);
+  if(!vid){ videoEx=null; return; }
+  const ex=exById(videoEx.exId), [titulo, canal, duracao]=VIDEOS[vid];
+  const link="https://www.youtube.com/watch?v="+encodeURIComponent(vid);
+  const player = navigator.onLine===false
+    ? `<div class="video-off" role="status"><strong>Sem internet</strong><span>O vídeo precisa de conexão e aparece aqui quando ela voltar.</span></div>`
+    : `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?rel=0&playsinline=1"
+        title="${esc(titulo)}" referrerpolicy="strict-origin-when-cross-origin"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
+  host.innerHTML = `<div class="overlay" data-act="fecharVideo"><div class="sheet" data-stop="1" role="dialog" aria-label="Vídeo de execução">
+    <header><h2 class="ellip">${esc(ex.name)}</h2>
+      <div class="row" style="gap:10px;flex:none"><span id="restV" class="tnum muted" style="font-size:13px" aria-live="polite">${restoVideo()}</span>
+      <button class="btn sm" data-act="fecharVideo">Fechar</button></div></header>
+    <div class="body">
+      ${player}
+      <p class="tt" style="font-size:14px;margin-top:10px">${esc(titulo)}</p>
+      <p class="muted" style="font-size:12.5px;margin-top:2px">${esc(canal)} · ${esc(duracao)}</p>
+      <p class="muted" style="font-size:12.5px;margin-top:12px">Não tocou aqui? <a href="${link}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:600">Abrir no YouTube</a></p>
+    </div></div></div>`;
+}
 function toast(msg){
   toastMsg=msg; desenharToast();
   clearTimeout(toastT); toastT=setTimeout(()=>{toastMsg=null;desenharToast();},2600);
@@ -1102,8 +1245,11 @@ function beep(){
 setInterval(() => {
   if(restEnd){
     const left=(restEnd-Date.now())/1000;
-    if(left<=0){ restEnd=0; beep(); renderFloat(); }
-    else { const el=$("#restT"); if(el) el.textContent=mmss(left); else renderFloat(); }
+    if(left<=0){ restEnd=0; beep(); renderFloat(); const v=$("#restV"); if(v) v.textContent="descanso acabou"; }
+    else { const el=$("#restT"); if(el) el.textContent=mmss(left); else renderFloat();
+      const v=$("#restV"); if(v) v.textContent=restoVideo(); }
+  } else {
+    const v=$("#restV"); if(v && v.textContent && v.textContent!=="descanso acabou") v.textContent="";
   }
   if(S.active){
     const el=$("#elapsed"); if(el) el.textContent=dur(Date.now()-S.active.start);
@@ -1368,6 +1514,7 @@ function vSessionFoco(){
     <div class="ex ${cls}" id="foco">
       <div class="between" style="align-items:center">
         <h3 class="grow ellip">${esc(ex.name)}${puladoFoco?` <span class="tag" style="background:var(--track);color:var(--muted)">pulado</span>`:""}</h3>
+        ${botaoVideo(en.exId, ex.name)}
         <button class="btn ghost sm" data-act="exMenu" data-i="${focoIdx}" aria-label="Opções"
           style="font-size:18px;line-height:1;padding:4px 8px">⋯</button>
       </div>
@@ -1456,6 +1603,7 @@ function vSession(){
               : feitas.length ? feitas.length+" série"+(feitas.length===1?"":"s")+" · melhor "+melhorSerie(feitas)
                             : (soAquece ? "só aquecimento/preparação" : "sem séries")}</p>`}
         </div>
+        ${botaoVideo(en.exId, ex.name)}
         <button class="btn ghost sm" data-act="exMenu" data-i="${ei}" aria-label="Opções de ${esc(ex.name)}"
           style="font-size:18px;line-height:1;padding:4px 8px">⋯</button>
       </div>`;
@@ -2448,6 +2596,8 @@ function renderOffline(){
 }
 window.addEventListener("online", renderOffline);
 window.addEventListener("offline", renderOffline);
+window.addEventListener("online", desenharVideo);
+window.addEventListener("offline", desenharVideo);
 
 const ICONES_NAV = {
   treinar:  '<path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/>',
@@ -2965,6 +3115,8 @@ document.addEventListener("click", ev => {
     case "modoLista": S.meta=Object.assign({},S.meta||{},{modo:"lista"}); save(); render(); break;
     case "modoFoco": S.meta=Object.assign({},S.meta||{},{modo:"foco"}); focoIdx=primeiroIncompleto(); save(); render(); break;
     case "verProg": progSheet=id; renderFloat(); break;
+    case "verVideo": if(!temVideo(id)) break; videoEx={exId:id}; desenharVideo(); break;
+    case "fecharVideo": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; videoEx=null; desenharVideo(); break;
     case "fecharProg": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; progSheet=null; renderFloat(); break;
     case "exMenu": if(!S.active) break; exMenu=i; renderFloat(); break;
     case "moverEx": { const d=+t.dataset.d, alvo=i+d, es=S.active.entries;
@@ -3066,8 +3218,9 @@ document.addEventListener("keydown", ev => {
   if((ev.key==="Enter"||ev.key===" ") && ev.target.getAttribute && ev.target.getAttribute("role")==="button"){
     ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent("click",{bubbles:true})); return;
   }
+  if(ev.key==="Escape" && videoEx){ videoEx=null; desenharVideo(); return; }
   if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||moverRot||exEdit||resumoEx!==null||formCardio||assistente||formMed||cfgMed)){ picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; moverRot=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; renderFloat(); }
-  if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && document.activeElement && document.activeElement.tagName!=="INPUT"){
+  if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && !videoEx && document.activeElement && document.activeElement.tagName!=="INPUT"){
     if(ev.key==="ArrowLeft" && focoIdx>0){ focoIdx--; render(); }
     if(ev.key==="ArrowRight" && focoIdx<S.active.entries.length-1){ focoIdx++; render(); }
   }
@@ -3075,7 +3228,7 @@ document.addEventListener("keydown", ev => {
 
 let toqueX=null, toqueY=null;
 document.addEventListener("touchstart", ev => {
-  if(!(S.active && naSessao && modo()==="foco") || picker || exMenu!==null || progSheet) { toqueX=null; return; }
+  if(!(S.active && naSessao && modo()==="foco") || picker || exMenu!==null || progSheet || videoEx) { toqueX=null; return; }
   const t0=ev.changedTouches[0]; toqueX=t0.clientX; toqueY=t0.clientY;
 }, {passive:true});
 document.addEventListener("touchend", ev => {
