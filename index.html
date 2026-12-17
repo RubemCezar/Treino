@@ -764,7 +764,6 @@ const VIDEOS = {
  "uy9Xk3SVrms":["Como fazer crucifixo inclinado", "Leandro Twin", "1:43"],
  "jqTlJt3JXzQ":["Como fazer cross over", "Leandro Twin", "2:26"],
  "dHgoYiCraCw":["Como fazer flexão de braço", "Leandro Twin", "1:16"],
- "HM9DUyI4d-g":["Como fazer flexão de braço fechada", "Leandro Twin", "1:22"],
  "LJz40nTE_sI":["Como fazer paralelas", "Leandro Twin", "1:02"],
  "-KaMXMMIVrU":["Como fazer pull over", "Leandro Twin", "1:28"],
  "thg6cGXSlvY":["Como fazer barra fixa", "Leandro Twin", "1:57"],
@@ -789,7 +788,6 @@ const VIDEOS = {
  "zgk71dUUt0Y":["Como fazer agachamento", "Leandro Twin", "3:39"],
  "syfDrU220FU":["Como fazer agachamento frontal", "Leandro Twin", "2:38"],
  "O6Cmxez6D0k":["Como fazer agachamento sumo", "Leandro Twin", "2:48"],
- "nY8UsiAqwds":["Como fazer leg press", "Leandro Twin", "1:42"],
  "Umzor-_g-tQ":["Como fazer afundos", "Leandro Twin", "1:40"],
  "IGf9fR4Y7Iw":["Como fazer agachamento búlgaro", "Leandro Twin", "2:04"],
  "KomsEmm5oxA":["Como fazer flexora vertical", "Leandro Twin", "1:18"],
@@ -863,7 +861,6 @@ const VIDEOS_EX = {};   // um vídeo por exercício: o 1º da página que toca f
  [["crucifixo_inclinado_com_halteres"],"uy9Xk3SVrms"],
  [["crossover_na_polia_alta"],"jqTlJt3JXzQ"],
  [["flexao_de_braco"],"dHgoYiCraCw"],
- [["flexao_diamante"],"HM9DUyI4d-g"],
  [["paralelas"],"LJz40nTE_sI"],
  [["pullover_com_halter"],"-KaMXMMIVrU"],
  [["barra_fixa"],"thg6cGXSlvY"],
@@ -888,7 +885,6 @@ const VIDEOS_EX = {};   // um vídeo por exercício: o 1º da página que toca f
  [["agachamento_livre"],"zgk71dUUt0Y"],
  [["agachamento_frontal"],"syfDrU220FU"],
  [["agachamento_sumo"],"O6Cmxez6D0k"],
- [["leg_press_45"],"nY8UsiAqwds"],
  [["afundo"],"Umzor-_g-tQ"],
  [["bulgaro"],"IGf9fR4Y7Iw"],
  [["flexora_em_pe_na_maquina"],"KomsEmm5oxA"],
@@ -1322,17 +1318,23 @@ const YT_ORIGEM = "https://www.youtube-nocookie.com";
 let videoEspera = [];
 function iniciarSozinho(ifr){
   videoEspera.forEach(clearTimeout); videoEspera=[];
-  const estado = {ifr, respondeu:false, tocando:false};
+  // estado: último estado informado pelo player; jaTocou só liga quando ele de fato toca (1),
+  // para não confundir "carregando e depois barrado" (3 -> 2/-1) com vídeo tocando
+  const estado = {respondeu:false, estado:undefined, jaTocou:false, silenciou:false, viuMudo:false};
   ifr._estado = estado;
   const mandar = msg => { try{ ifr.contentWindow && ifr.contentWindow.postMessage(JSON.stringify(msg), YT_ORIGEM); }catch(e){} };
+  // checa aos 3, 6 e 10 s; enquanto o player diz "carregando" (3), não mexe
+  const tentar = () => {
+    if(!ifr.isConnected || !estado.respondeu || estado.jaTocou || estado.silenciou || estado.estado===3) return;
+    estado.silenciou = true;
+    mandar({event:"command", func:"mute", args:[]});
+    mandar({event:"command", func:"playVideo", args:[]});
+    const av=$("#videoSom"); if(av) av.hidden=false;
+  };
   ifr.addEventListener("load", () => {
+    videoEspera.forEach(clearTimeout); videoEspera=[];
     [0,400,1000].forEach(ms => videoEspera.push(setTimeout(() => mandar({event:"listening", id:"treino", channel:"widget"}), ms)));
-    videoEspera.push(setTimeout(() => {
-      if(!ifr.isConnected || !estado.respondeu || estado.tocando) return;
-      mandar({event:"command", func:"mute", args:[]});
-      mandar({event:"command", func:"playVideo", args:[]});
-      const av=$("#videoSom"); if(av) av.hidden=false;
-    }, 3000));
+    videoEspera.push(setTimeout(tentar, 3000), setTimeout(tentar, 6000), setTimeout(tentar, 10000));
   });
 }
 window.addEventListener("message", ev => {
@@ -1340,9 +1342,14 @@ window.addEventListener("message", ev => {
   const ifr=$("#video iframe"); if(!ifr || !ifr._estado || ev.source!==ifr.contentWindow) return;
   let d; try{ d = typeof ev.data==="string" ? JSON.parse(ev.data) : ev.data; }catch(e){ return; }
   if(!d || typeof d!=="object") return;
-  ifr._estado.respondeu = true;
-  const st = d.event==="onStateChange" ? d.info : (d.info && typeof d.info==="object" ? d.info.playerState : undefined);
-  if(st===1 || st===3) ifr._estado.tocando = true;   // tocando ou carregando para tocar
+  const e=ifr._estado; e.respondeu = true;
+  const info = d.info && typeof d.info==="object" ? d.info : null;
+  const st = d.event==="onStateChange" ? d.info : (info ? info.playerState : undefined);
+  if(typeof st==="number"){ e.estado = st; if(st===1) e.jaTocou = true; }
+  // a pessoa ligou o som no player: o aviso de "sem som" sai (só depois de o player confirmar
+  // que ficou mudo, para um aviso atrasado de antes do "mute" não apagar o aviso na hora)
+  if(e.silenciou && info && info.muted===true) e.viuMudo = true;
+  if(e.viuMudo && info && info.muted===false){ const av=$("#videoSom"); if(av) av.hidden=true; }
 });
 function toast(msg){
   toastMsg=msg; desenharToast();

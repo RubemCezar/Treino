@@ -1,6 +1,6 @@
 const {build,esperar,clique,t,fim,mem} = require("./harness.js");
-// Vídeo começa sozinho: autoplay=1 no iframe; se o player responder e não estiver tocando
-// depois de 3 s, tira o som e manda tocar (aviso "Começou sem som"). Mensagens de outra
+// Vídeo começa sozinho: autoplay=1 no iframe; se o player responder e ainda não tiver tocado
+// aos 3, 6 ou 10 s (fora do "carregando"), tira o som e manda tocar (aviso "Começou sem som"). Mensagens de outra
 // origem ou de outra janela são ignoradas. Também confere os vídeos novos do print do Rubem.
 (async () => {
   console.log("== vídeo começa sozinho ==");
@@ -74,8 +74,8 @@ const {build,esperar,clique,t,fim,mem} = require("./harness.js");
   await fechar();
   ({ifr,enviados}=await abrir());
   responder(ifr,{event:"onStateChange",info:-1});
-  await fechar(); await esperar(3100);
-  t(cmds(enviados).length===0, "fechar antes dos 3 s cancela o plano de tocar sem som");
+  await fechar(); await esperar(10100);
+  t(cmds(enviados).length===0, "fechar antes dos 3 s cancela as checagens de 3, 6 e 10 s");
 
   // 5) vídeo sem duração cadastrada: linha do canal sem " · " sobrando
   await proximo();
@@ -84,6 +84,44 @@ const {build,esperar,clique,t,fim,mem} = require("./harness.js");
   const linha=[...host().querySelectorAll("p.muted")].map(p=>p.textContent.trim()).find(s=>/Leandro Twin/.test(s));
   t(linha==="Leandro Twin", "sem duração, mostra só o canal");
   await fechar();
+
+  // 6) carregou (3) e depois o celular barrou (2): antes ficava parado para sempre; agora tira o som
+  ({ifr,enviados}=await abrir());
+  responder(ifr,{event:"onStateChange",info:3});
+  await esperar(3100);
+  t(cmds(enviados).length===0, "aos 3 s ainda carregando: espera");
+  responder(ifr,{event:"onStateChange",info:2});
+  await esperar(3000);
+  t(cmds(enviados).join()==="mute,playVideo" && !aviso().hidden, "carregou e parou: aos 6 s tira o som e manda tocar");
+  // aviso atrasado do player, de antes do "mute": não apaga o aviso
+  responder(ifr,{event:"infoDelivery",info:{muted:false,volume:100}});
+  await esperar(10);
+  t(!aviso().hidden, "aviso atrasado de som ligado não apaga o aviso de sem som");
+  // o player confirma o mudo e depois a pessoa liga o som: o aviso sai
+  responder(ifr,{event:"infoDelivery",info:{muted:true,volume:100}});
+  responder(ifr,{event:"infoDelivery",info:{muted:false,volume:100}});
+  await esperar(10);
+  t(aviso().hidden, "ligou o som: o aviso de sem som some");
+  await esperar(4100);
+  t(cmds(enviados).join()==="mute,playVideo", "não repete os comandos na checagem dos 10 s");
+  await fechar();
+
+  // 7) carregando um tempo e depois tocando com som (internet lenta): nunca tira o som
+  ({ifr,enviados}=await abrir());
+  responder(ifr,{event:"onStateChange",info:3});
+  await esperar(5000);
+  responder(ifr,{event:"onStateChange",info:1});
+  responder(ifr,{event:"onStateChange",info:2});            // pausou depois de tocar: escolha da pessoa
+  await esperar(5200);
+  t(cmds(enviados).length===0 && aviso().hidden, "tocou depois de carregar: não mexe no som, nem se a pessoa pausar");
+  await fechar();
+
+  // 8) vídeos tirados na revisão (mostravam outro exercício) não aparecem mais
+  const fonte=require("fs").readFileSync(require("path").join(__dirname,"..","index.html"),"utf8");
+  const lista=fonte.slice(fonte.indexOf("const VIDEOS_EX"), fonte.indexOf("function videoDoExercicio"));
+  const temVideo=id=>lista.includes(`"${id}"`);
+  t(!temVideo("leg_press_45"), "Leg press 45° sem vídeo (o de antes era leg press sentado)");
+  t(!temVideo("flexao_diamante"), "Flexão diamante sem vídeo (o de antes era flexão fechada)");
   t(erros.length===0, "sem erros no console: "+erros.join(" | "));
   fim();
 })();
