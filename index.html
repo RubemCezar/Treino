@@ -1436,7 +1436,7 @@ function desenharVideo(){
   const link="https://www.youtube.com/watch?v="+encodeURIComponent(vid);
   const player = navigator.onLine===false
     ? `<div class="video-off" role="status"><strong>Sem internet</strong><span>O vídeo precisa de conexão e aparece aqui quando ela voltar.</span></div>`
-    : `<div class="video-frame"><iframe src="${ytOrigem()}/embed/${encodeURIComponent(vid)}?rel=0&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
+    : `<div class="video-frame"><iframe src="${ytOrigem()}/embed/${encodeURIComponent(vid)}?rel=0${inicioVideo(vid) ? "&start="+inicioVideo(vid) : ""}&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
         title="${esc(titulo)}" referrerpolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
   host.innerHTML = `<div class="overlay" data-act="fecharVideo"><div class="sheet video-sheet" data-stop="1" role="dialog" aria-label="Vídeo de execução">
@@ -1448,12 +1448,45 @@ function desenharVideo(){
       ${player}
       <p class="tt" style="font-size:14px;margin-top:10px">${esc(titulo)}</p>
       <p class="muted" style="font-size:12.5px;margin-top:2px">${esc([canal,duracao].filter(Boolean).join(" · "))}</p>
+      ${navigator.onLine===false ? "" : inicioNoVideo(vid)}
       <p class="muted" id="videoSom" role="status" style="font-size:12.5px;margin-top:6px" hidden>Começou sem som. Toque no alto-falante do vídeo para ligar.</p>
       <p class="muted" style="font-size:12.5px;margin-top:12px">Não tocou aqui? <a href="${link}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:600">Abrir no YouTube</a></p>
       ${navigator.onLine===false ? "" : premiumNoVideo()}
     </div></div></div>`;
   const ifr=host.querySelector("iframe");
   if(ifr) iniciarSozinho(ifr);
+}
+/* Começar no momento certo: muitos vídeos têm 2 a 3 min de conversa antes da execução.
+   A pessoa marca uma vez o ponto em que a execução aparece ("Começar daqui") e das
+   próximas vezes o vídeo já abre ali (parâmetro start). Guardado por vídeo em S.meta.videoInicio. */
+function inicioVideo(vid){
+  const m=S.meta && S.meta.videoInicio, v = m && typeof m==="object" && Object.prototype.hasOwnProperty.call(m,vid) ? m[vid] : 0;
+  return Number.isFinite(v) && v>=1 && v<36000 ? Math.floor(v) : 0;
+}
+function inicioNoVideo(vid){
+  const ini=inicioVideo(vid);
+  return `<div class="row" id="videoInicio" style="gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
+    <button class="btn sm" data-act="videoMarcarInicio">Começar daqui das próximas vezes</button>
+    ${ini ? `<span class="muted tnum" style="font-size:12.5px">Começa em ${mmss(ini)}</span>
+      <button class="btn sm ghost" data-act="videoTirarInicio">Ver do começo</button>` : ""}
+  </div>`;
+}
+function marcarInicioVideo(){
+  const ifr=$("#video iframe"), vid=videoEx && videoDoExercicio(videoEx.exId);
+  const tempo = ifr && ifr._estado ? ifr._estado.tempo : undefined;
+  if(!vid || !Number.isFinite(tempo)){ toast("Dê play no vídeo e pare na execução antes de marcar."); return; }
+  const seg=Math.max(0, Math.floor(tempo)-1);   // um segundo antes, para não perder o começo do movimento
+  const m=Object.assign({}, (S.meta && S.meta.videoInicio) || {});
+  if(seg>=1) m[vid]=seg; else delete m[vid];
+  S.meta=Object.assign({}, S.meta||{}, {videoInicio:m}); save();
+  const caixa=$("#videoInicio"); if(caixa) caixa.outerHTML=inicioNoVideo(vid);
+  toast(seg>=1 ? "Das próximas vezes o vídeo começa em "+mmss(seg)+"." : "O vídeo vai começar do início.");
+}
+function tirarInicioVideo(){
+  const vid=videoEx && videoDoExercicio(videoEx.exId); if(!vid) return;
+  const m=Object.assign({}, (S.meta && S.meta.videoInicio) || {}); delete m[vid];
+  S.meta=Object.assign({}, S.meta||{}, {videoInicio:m}); save();
+  desenharVideo();
 }
 /* Premium na janela do vídeo: quem tem YouTube Premium liga aqui mesmo (o player recarrega
    pelo youtube.com, com a conta) e tem o botão para entrar no YouTube; dá para desligar. */
@@ -1518,6 +1551,7 @@ window.addEventListener("message", ev => {
   const info = d.info && typeof d.info==="object" ? d.info : null;
   const st = d.event==="onStateChange" ? d.info : (info ? info.playerState : undefined);
   if(typeof st==="number"){ e.estado = st; if(st===1) e.jaTocou = true; }
+  if(info && Number.isFinite(info.currentTime)) e.tempo = info.currentTime;   // para o "Começar daqui"
   // a pessoa ligou o som no player: o aviso de "sem som" sai (só depois de o player confirmar
   // que ficou mudo, para um aviso atrasado de antes do "mute" não apagar o aviso na hora)
   if(e.silenciou && info && info.muted===true) e.viuMudo = true;
@@ -3461,6 +3495,8 @@ document.addEventListener("click", ev => {
     case "verProg": progSheet=id; renderFloat(); break;
     case "verVideo": if(!temVideo(id)) break; videoEx={exId:id}; desenharVideo(); break;
     case "telaCheiaVideo": telaCheiaVideo(); break;
+    case "videoMarcarInicio": marcarInicioVideo(); break;
+    case "videoTirarInicio": tirarInicioVideo(); break;
     case "fecharVideo": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; videoEx=null; desenharVideo(); break;
     case "fecharProg": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; progSheet=null; renderFloat(); break;
     case "exMenu": if(!S.active) break; exMenu=i; renderFloat(); break;
