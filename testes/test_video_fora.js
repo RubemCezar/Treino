@@ -8,10 +8,10 @@ const {build,esperar,clique,digitar,txt,t,fim,mem} = require("./harness.js");
     cardio:[],meta:{},active:null,programas:[{id:"p",nome:"T"}],progAtivo:"p",
     routines:[{id:"r",name:"Push",programa:"p",items:[
       {exId:"cadeira_extensora",sets:2,reps:"10",rest:0},
-      {exId:"supino_no_smith",sets:2,reps:"",rest:0},
+      {exId:"esteira",sets:2,reps:"",rest:0},
       {exId:"c_landmine_x1",sets:2,reps:"",rest:0},
       {exId:"puxada_pegada_neutra",sets:2,reps:"",rest:0}]},
-      {id:"r2",name:"Só sem vídeo",programa:"p",items:[{exId:"supino_no_smith",sets:3,reps:"8",rest:0}]}],
+      {id:"r2",name:"Só sem vídeo",programa:"p",items:[{exId:"esteira",sets:3,reps:"8",rest:0}]}],
     sessions:[]});
   mem.clear(); mem.set("treino:v1", estado());
   const erros=[];

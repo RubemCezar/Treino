@@ -119,9 +119,18 @@ const {build,esperar,clique,t,fim,mem} = require("./harness.js");
   // 8) vídeos tirados na revisão (mostravam outro exercício) não aparecem mais
   const fonte=require("fs").readFileSync(require("path").join(__dirname,"..","index.html"),"utf8");
   const lista=fonte.slice(fonte.indexOf("const VIDEOS_EX"), fonte.indexOf("function videoDoExercicio"));
-  const temVideo=id=>lista.includes(`"${id}"`);
-  t(!temVideo("leg_press_45"), "Leg press 45° sem vídeo (o de antes era leg press sentado)");
-  t(!temVideo("flexao_diamante"), "Flexão diamante sem vídeo (o de antes era flexão fechada)");
+  const videoDe=id=>{ const m=lista.match(new RegExp(`\\[\\[[^\\]]*"${id}"[^\\]]*\\],"([^"]+)"\\]`)); return m&&m[1]; };
+  t(!lista.includes("nY8UsiAqwds") && videoDe("leg_press_45")==="n2ng6LCp3yk", "Leg press 45° com o vídeo novo (o de antes era leg press sentado)");
+  t(!lista.includes("HM9DUyI4d-g") && videoDe("flexao_diamante")==="44j1WnLTT54", "Flexão diamante com o vídeo novo (o de antes era flexão fechada)");
+
+  // 9) vídeos em inglês: cada exercício com um vídeo só, todo vídeo usado tem título, cardio segue sem
+  const usos={}; for(const m of lista.matchAll(/\[\[([^\]]*)\],"([^"]+)"\]/g)) for(const k of m[1].split(",")) usos[k.trim().replace(/"/g,"")]=(usos[k.trim().replace(/"/g,"")]||0)+1;
+  t(Object.values(usos).every(n=>n===1), "nenhum exercício aparece duas vezes na lista de vídeos");
+  const blocoV=fonte.slice(fonte.indexOf("const VIDEOS = {"), fonte.indexOf("const VIDEOS_EX"));
+  const ids=[...lista.matchAll(/\],"([^"]+)"\]/g)].map(m=>m[1]);
+  t(ids.every(id=>blocoV.includes(`"${id}":[`)), "todo vídeo da lista tem título e canal");
+  t(videoDe("tesoura_abdominal")==="WjLNmDFUL2s" && videoDe("supino_no_smith")==="7FyJdsXeta8", "exercícios novos com vídeo em inglês");
+  t(!videoDe("esteira") && !videoDe("bicicleta_ergometrica"), "cardio continua sem vídeo");
   t(erros.length===0, "sem erros no console: "+erros.join(" | "));
   fim();
 })();
