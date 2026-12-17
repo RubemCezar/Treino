@@ -1435,7 +1435,7 @@ function desenharVideo(){
   const link="https://www.youtube.com/watch?v="+encodeURIComponent(vid);
   const player = navigator.onLine===false
     ? `<div class="video-off" role="status"><strong>Sem internet</strong><span>O vídeo precisa de conexão e aparece aqui quando ela voltar.</span></div>`
-    : `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?rel=0&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
+    : `<div class="video-frame"><iframe src="${ytOrigem()}/embed/${encodeURIComponent(vid)}?rel=0&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
         title="${esc(titulo)}" referrerpolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
   host.innerHTML = `<div class="overlay" data-act="fecharVideo"><div class="sheet video-sheet" data-stop="1" role="dialog" aria-label="Vídeo de execução">
@@ -1467,15 +1467,22 @@ document.addEventListener("fullscreenchange", () => {
 /* O vídeo começa sozinho (autoplay=1, o iframe nasce no toque do ▶). Se o celular só deixar
    começar sem som, o player fica parado: nesse caso, pela API de mensagens do YouTube,
    tira o som e manda tocar. Só age se o player responder e não estiver tocando. */
-const YT_ORIGEM = "https://www.youtube-nocookie.com";
+/* YouTube Premium: o player do youtube-nocookie não usa a conta, então sempre mostra anúncio.
+   Com a opção ligada (Configurações), o vídeo vem de youtube.com, que usa a conta do YouTube
+   em que a pessoa entrou neste navegador; quem tem Premium e está conectado não vê anúncio. */
+const YT_SEM_CONTA = "https://www.youtube-nocookie.com", YT_COM_CONTA = "https://www.youtube.com";
+const ytPremium = () => !!(S.meta && S.meta.ytPremium);
+const ytOrigem = () => ytPremium() ? YT_COM_CONTA : YT_SEM_CONTA;
+const YT_ENTRAR = "https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue="
+  + encodeURIComponent("https://www.youtube.com/signin?action_handle_signin=true&hl=pt&next=%2F");
 let videoEspera = [];
 function iniciarSozinho(ifr){
   videoEspera.forEach(clearTimeout); videoEspera=[];
   // estado: último estado informado pelo player; jaTocou só liga quando ele de fato toca (1),
   // para não confundir "carregando e depois barrado" (3 -> 2/-1) com vídeo tocando
   const estado = {respondeu:false, estado:undefined, jaTocou:false, silenciou:false, viuMudo:false};
-  ifr._estado = estado;
-  const mandar = msg => { try{ ifr.contentWindow && ifr.contentWindow.postMessage(JSON.stringify(msg), YT_ORIGEM); }catch(e){} };
+  ifr._estado = estado; ifr._origem = new URL(ifr.src).origin;
+  const mandar = msg => { try{ ifr.contentWindow && ifr.contentWindow.postMessage(JSON.stringify(msg), ifr._origem); }catch(e){} };
   // checa aos 3, 6 e 10 s; enquanto o player diz "carregando" (3), não mexe
   const tentar = () => {
     if(!ifr.isConnected || !estado.respondeu || estado.jaTocou || estado.silenciou || estado.estado===3) return;
@@ -1491,8 +1498,8 @@ function iniciarSozinho(ifr){
   });
 }
 window.addEventListener("message", ev => {
-  if(ev.origin!==YT_ORIGEM) return;
-  const ifr=$("#video iframe"); if(!ifr || !ifr._estado || ev.source!==ifr.contentWindow) return;
+  if(ev.origin!==YT_SEM_CONTA && ev.origin!==YT_COM_CONTA) return;
+  const ifr=$("#video iframe"); if(!ifr || !ifr._estado || ev.source!==ifr.contentWindow || ev.origin!==ifr._origem) return;
   let d; try{ d = typeof ev.data==="string" ? JSON.parse(ev.data) : ev.data; }catch(e){ return; }
   if(!d || typeof d!=="object") return;
   const e=ifr._estado; e.respondeu = true;
@@ -1985,7 +1992,7 @@ function importFromText(txt){
     return true;
   }catch(e){ toast("Não reconheci esse conteúdo como um backup do app."); return false; }
 }
-function marcarBackup(){ S.meta={lastBackup:Date.now(), lastBackupCount:S.sessions.length}; save(); }
+function marcarBackup(){ S.meta=Object.assign({}, S.meta||{}, {lastBackup:Date.now(), lastBackupCount:S.sessions.length}); save(); }   // mantém tema, modo e as outras preferências
 
 function aplicarTema(){
   const t=(S.meta && S.meta.tema) || "auto";
@@ -2017,6 +2024,19 @@ function temaCard(){
     <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">
       ${op.map(([k,l])=>`<button class="chip ${t===k?"on":""}" data-act="tema" data-t="${k}">${l}</button>`).join("")}
     </div></div>`;
+}
+
+function videoCard(){
+  const p=ytPremium();
+  return `<div class="card stack"><h3>Anúncios nos vídeos</h3>
+    <p class="muted" style="font-size:13px;margin-top:4px">Quem tem YouTube Premium não vê anúncio, desde que esteja conectado ao YouTube neste celular.</p>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">
+      <button class="chip ${p?"":"on"}" data-act="ytPremium" data-v="0">Não tenho Premium</button>
+      <button class="chip ${p?"on":""}" data-act="ytPremium" data-v="1">Tenho Premium</button>
+    </div>
+    ${p ? `<p class="muted" style="font-size:13px;margin-top:10px">Se o anúncio continuar, entre na sua conta do YouTube e depois volte ao app. A senha você digita na página do Google, não aqui.</p>
+    <div class="row" style="margin-top:8px"><a class="btn sm" href="${YT_ENTRAR}" target="_blank" rel="noopener">Entrar no YouTube</a></div>` : ""}
+  </div>`;
 }
 
 function dataCard(){
@@ -2352,7 +2372,7 @@ function lerFormMedida(){
 const LIMITES = {kg:[20,400], "%":[1,80], cm:[5,300]};
 
 function vConfig(){
-  return temaCard() + resumoCard() + meusExerciciosCard() + dataCard() +
+  return temaCard() + videoCard() + resumoCard() + meusExerciciosCard() + dataCard() +
     `<div class="card stack"><h3>Sobre</h3>
       <p class="muted" style="font-size:13px;margin-top:4px">Seus treinos ficam apenas neste aparelho. Não há conta, servidor nem sincronização — por isso o backup é o que garante os dados a longo prazo.</p>
       <p class="muted" style="font-size:13px;margin-top:8px">${pl(S.sessions.length,"treino feito","treinos feitos")}, ${pl(S.routines.length,"dia montado","dias montados")}, ${pl(S.custom.length,"exercício criado","exercícios criados")} por você.</p>
@@ -3160,6 +3180,7 @@ document.addEventListener("click", ev => {
         rolarAte(el); }
       else window.scrollTo(0,0);
       break; }
+    case "ytPremium": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); render(); break;
     case "semResumo": S.meta=Object.assign({},S.meta||{},{semResumo:t.dataset.v==="1"}); save(); render(); break;
     case "novaMedida": formMed={t:Date.now(), valores:{}}; renderFloat(); break;
     case "editMedida": { const r=S.medidas.find(x=>x.id===id); if(!r) break;

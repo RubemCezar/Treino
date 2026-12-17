@@ -2,10 +2,11 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
 (async () => {
   console.log("== rodada 3: interface ==");
   const agora=Date.now();
+  const ontem=new Date(agora); ontem.setDate(ontem.getDate()-1); ontem.setHours(12,0,0,0);   // meio-dia de ontem: perto da meia-noite "agora-1 dia" já caía em hoje
   mem.set("treino:v1",JSON.stringify({custom:[],cardio:[],active:null,meta:{},
     routines:[{id:"rA",name:"Push",items:[{exId:"supino_reto_com_barra",sets:3,reps:"8-12",rest:90,padraoTipos:{A:1,P:1}}]}],
     // de propósito fora de ordem, como poderia vir de um backup
-    sessions:[{id:"novo",routineId:"rA",name:"Push",start:agora-86400000,end:agora-86000000,entries:[{exId:"supino_reto_com_barra",sets:[{w:63,r:10,done:true},{w:65,r:9,done:true},{w:68,r:8,done:true}]}]},
+    sessions:[{id:"novo",routineId:"rA",name:"Push",start:ontem.getTime(),end:ontem.getTime()+400000,entries:[{exId:"supino_reto_com_barra",sets:[{w:63,r:10,done:true},{w:65,r:9,done:true},{w:68,r:8,done:true}]}]},
               {id:"velho",routineId:"rA",name:"Push",start:agora-9*86400000,end:agora-9*86000000,entries:[{exId:"supino_reto_com_barra",sets:[{w:50,r:10,done:true}]}]}]}));
   const dom=build(true); const w=dom.window; await esperar(200);
 
