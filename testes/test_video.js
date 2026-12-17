@@ -7,7 +7,7 @@ const {build,esperar,clique,txt,lista,t,fim,mem} = require("./harness.js");
     cardio:[],meta:{},active:null,programas:[{id:"p",nome:"T"}],progAtivo:"p",
     routines:[{id:"r",name:"Push",programa:"p",items:[
       {exId:"cadeira_extensora",sets:2,reps:"",rest:0},
-      {exId:"supino_declinado",sets:2,reps:"",rest:0},
+      {exId:"supino_no_smith",sets:2,reps:"",rest:0},
       {exId:"c_landmine_x1",sets:2,reps:"",rest:0},
       {exId:"puxada_pegada_neutra",sets:2,reps:"",rest:0}]}],
     sessions:[]});
@@ -46,8 +46,8 @@ const {build,esperar,clique,txt,lista,t,fim,mem} = require("./harness.js");
   clique(w,'#video .btn[data-act="fecharVideo"]'); await esperar(15);
   t(host().innerHTML==="", "Fechar some com a folha e o player");
 
-  // exercício sem vídeo não mostra botão (estamos no 2º: Supino declinado)
-  t(/Supino declinado/.test(w.document.querySelector("#foco h3").textContent), "foco foi para o Supino declinado");
+  // exercício sem vídeo não mostra botão (estamos no 2º: Supino no Smith)
+  t(/Supino no Smith/.test(w.document.querySelector("#foco h3").textContent), "foco foi para o Supino no Smith");
   t(!w.document.querySelector('#foco [data-act="verVideo"]'), "exercício sem vídeo não tem botão");
 
   // exercício criado com o mesmo nome da página acha o vídeo pelo nome
