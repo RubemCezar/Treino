@@ -74,7 +74,24 @@ const {build,esperar,clique,t,fim,mem} = require("./harness.js");
   t(/^https:\/\/www\.youtube-nocookie\.com\//.test(ifr.getAttribute("src")), "desligado: volta ao youtube-nocookie");
   await fechar();
 
-  // 5) marcar backup não apaga mais as preferências
+  // 5) na própria janela do vídeo: liga o Premium, o player recarrega pelo youtube.com, botão de entrar, desliga
+  ({ifr}=await abrirVideo());
+  let caixa=$("#video .video-premium");
+  t(!!caixa && /Tem YouTube Premium\?/.test(caixa.textContent) && !caixa.querySelector("a"), "janela do vídeo oferece usar a conta Premium (sem o botão de login antes de ligar)");
+  clique(w,'#video [data-act="ytPremiumVideo"][data-v="1"]'); await esperar(30);
+  const ifr2=$("#video iframe");
+  t(!!$("#video") && !!ifr2 && /^https:\/\/www\.youtube\.com\/embed\/ixJcUH8AlL8\?/.test(ifr2.getAttribute("src")), "ao ligar ali, a janela segue aberta e o vídeo recarrega pelo youtube.com");
+  caixa=$("#video .video-premium");
+  const a2=caixa && caixa.querySelector('a[href^="https://accounts.google.com/"]');
+  t(!!a2 && a2.target==="_blank" && /Entrar no YouTube/.test(a2.textContent), "aparece o botão 'Entrar no YouTube' (abre o login do Google fora do app)");
+  await esperar(400);
+  t(salvo().ytPremium===true, "escolha feita na janela do vídeo fica salva");
+  clique(w,'#video [data-act="ytPremiumVideo"][data-v="0"]'); await esperar(30);
+  t(/^https:\/\/www\.youtube-nocookie\.com\//.test($("#video iframe").getAttribute("src")) && /Tem YouTube Premium\?/.test($("#video .video-premium").textContent), "'Não tenho Premium' volta ao player sem conta");
+  await fechar();
+  t(!$("#video .sheet"), "Fechar continua fechando a janela");
+
+  // 6) marcar backup não apaga mais as preferências
   clique(w,'[data-act="voltarTreino"]'); await esperar(30);
   clique(w,'[data-act="abrirConfig"]'); await esperar(30);
   clique(w,'[data-act="copyBackup"]'); await esperar(60);

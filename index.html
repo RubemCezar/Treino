@@ -56,6 +56,7 @@
   .btn{font:inherit;font-weight:550;border:1px solid var(--line);background:var(--surface);color:var(--ink);
        border-radius:10px;padding:10px 14px;cursor:pointer}
   .btn:hover{background:var(--hover)}
+  a.btn{display:inline-block;text-decoration:none}
   .btn.primary{background:var(--btn);border-color:var(--btn);color:#fff}
   .btn.primary:hover{background:var(--btn-hover);border-color:var(--btn-hover)}
   .btn.ghost{border-color:transparent;background:transparent;color:var(--blue);padding:8px 6px}
@@ -1441,7 +1442,7 @@ function desenharVideo(){
   host.innerHTML = `<div class="overlay" data-act="fecharVideo"><div class="sheet video-sheet" data-stop="1" role="dialog" aria-label="Vídeo de execução">
     <header><h2 class="ellip">${esc(ex.name)}</h2>
       <div class="row" style="gap:10px;flex:none"><span id="restV" class="tnum muted" style="font-size:13px" aria-live="polite">${restoVideo()}</span>
-      ${navigator.onLine===false ? "" : `<button class="btn sm" data-act="telaCheiaVideo" aria-label="Ver o vídeo em tela cheia">Tela cheia</button>`}
+      ${navigator.onLine===false || document.fullscreenEnabled===false ? "" : `<button class="btn sm" data-act="telaCheiaVideo" aria-label="Ver o vídeo em tela cheia">Tela cheia</button>`}
       <button class="btn sm" data-act="fecharVideo">Fechar</button></div></header>
     <div class="body">
       ${player}
@@ -1449,9 +1450,20 @@ function desenharVideo(){
       <p class="muted" style="font-size:12.5px;margin-top:2px">${esc([canal,duracao].filter(Boolean).join(" · "))}</p>
       <p class="muted" id="videoSom" role="status" style="font-size:12.5px;margin-top:6px" hidden>Começou sem som. Toque no alto-falante do vídeo para ligar.</p>
       <p class="muted" style="font-size:12.5px;margin-top:12px">Não tocou aqui? <a href="${link}" target="_blank" rel="noopener" style="color:var(--blue);font-weight:600">Abrir no YouTube</a></p>
+      ${navigator.onLine===false ? "" : premiumNoVideo()}
     </div></div></div>`;
   const ifr=host.querySelector("iframe");
   if(ifr) iniciarSozinho(ifr);
+}
+/* Premium na janela do vídeo: quem tem YouTube Premium liga aqui mesmo (o player recarrega
+   pelo youtube.com, com a conta) e tem o botão para entrar no YouTube; dá para desligar. */
+function premiumNoVideo(){
+  return `<div class="video-premium" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">${ytPremium()
+    ? `<p class="muted" style="font-size:12.5px">Vídeo pela sua conta do YouTube. Ainda vendo anúncio? Entre na conta e abra o vídeo de novo.</p>
+       <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><a class="btn sm" href="${YT_ENTRAR}" target="_blank" rel="noopener">Entrar no YouTube</a>
+       <button class="btn sm ghost" data-act="ytPremiumVideo" data-v="0">Não tenho Premium</button></div>`
+    : `<p class="muted" style="font-size:12.5px">Tem YouTube Premium? Use sua conta e o vídeo vem sem anúncio.</p>
+       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="ytPremiumVideo" data-v="1">Usar minha conta Premium</button></div>`}</div>`;
 }
 /* Tela cheia: o app fica travado em pé (manifest), então na tela cheia libera o giro,
    para o vídeo deitado poder ocupar a tela com o celular virado. Ao sair, volta a travar. */
@@ -3180,6 +3192,7 @@ document.addEventListener("click", ev => {
         rolarAte(el); }
       else window.scrollTo(0,0);
       break; }
+    case "ytPremiumVideo": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); desenharVideo(); break;
     case "ytPremium": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); render(); break;
     case "semResumo": S.meta=Object.assign({},S.meta||{},{semResumo:t.dataset.v==="1"}); save(); render(); break;
     case "novaMedida": formMed={t:Date.now(), valores:{}}; renderFloat(); break;
