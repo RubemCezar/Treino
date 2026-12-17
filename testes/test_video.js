@@ -40,6 +40,22 @@ const {build,esperar,clique,txt,lista,t,fim,mem} = require("./harness.js");
   clique(w,'[data-act="foco"][data-d="1"]'); await esperar(20);   // render() completo por baixo da folha
   t(host().querySelector("iframe") && host().querySelector("iframe").dataset.marca==="1", "render() do app não recria o player");
 
+  // folha alta (vídeo em pé ocupa a altura) e botão Tela cheia que põe o player em tela cheia
+  t(host().querySelector(".sheet").classList.contains("video-sheet"), "folha do vídeo usa o layout alto");
+  const css=w.document.querySelector("style").textContent;
+  t(/\.video-sheet \.video-frame\{aspect-ratio:auto;height:min\(64vh/.test(css), "player alto: até 64% da altura da tela");
+  let pedidoTela=null, travou=null, destravou=0;
+  w.Element.prototype.requestFullscreen=function(){ pedidoTela=this; return Promise.resolve(); };
+  Object.defineProperty(w.screen,"orientation",{configurable:true,value:{lock:o=>{travou=o; return Promise.resolve();}, unlock:()=>{destravou++;}}});
+  const btTela=host().querySelector('[data-act="telaCheiaVideo"]');
+  t(!!btTela && /Tela cheia/.test(btTela.textContent), "folha tem o botão Tela cheia");
+  clique(w,'#video [data-act="telaCheiaVideo"]'); await esperar(20);
+  t(pedidoTela && pedidoTela.classList.contains("video-frame"), "Tela cheia pede tela cheia para o player");
+  t(travou==="any", "em tela cheia o celular pode girar (app normalmente fica em pé)");
+  t(!!host().querySelector(".sheet"), "Tela cheia não fecha a folha");
+  w.document.dispatchEvent(new w.Event("fullscreenchange")); await esperar(5);
+  t(destravou===1, "ao sair da tela cheia o app volta a ficar em pé");
+
   // tocar dentro da folha não fecha; Fechar fecha
   host().querySelector(".sheet .body").dispatchEvent(new w.MouseEvent("click",{bubbles:true})); await esperar(10);
   t(!!host().querySelector(".sheet"), "toque dentro da folha não fecha");

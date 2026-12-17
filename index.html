@@ -126,6 +126,11 @@
   /* vídeo de execução */
   .video-frame{position:relative;width:100%;aspect-ratio:16/9;background:var(--bar-bg);border-radius:10px;overflow:hidden}
   .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  /* Folha do vídeo quase em tela cheia e player alto: vídeo em pé (a maioria) ocupa a altura,
+     vídeo deitado continua com a largura toda. */
+  .sheet.video-sheet{max-height:96vh;max-height:96dvh}
+  .video-sheet .video-frame{aspect-ratio:auto;height:min(64vh,177vw,720px);height:min(64dvh,177vw,720px)}
+  .video-frame:fullscreen{border-radius:0;height:100%}
   .video-off{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;
              background:var(--track);color:var(--muted);border-radius:10px;padding:16px;font-size:14px}
   .emtreino{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-b) + 8px);z-index:9;width:calc(100% - 32px);max-width:608px;
@@ -1433,9 +1438,10 @@ function desenharVideo(){
     : `<div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(vid)}?rel=0&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
         title="${esc(titulo)}" referrerpolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
-  host.innerHTML = `<div class="overlay" data-act="fecharVideo"><div class="sheet" data-stop="1" role="dialog" aria-label="Vídeo de execução">
+  host.innerHTML = `<div class="overlay" data-act="fecharVideo"><div class="sheet video-sheet" data-stop="1" role="dialog" aria-label="Vídeo de execução">
     <header><h2 class="ellip">${esc(ex.name)}</h2>
       <div class="row" style="gap:10px;flex:none"><span id="restV" class="tnum muted" style="font-size:13px" aria-live="polite">${restoVideo()}</span>
+      ${navigator.onLine===false ? "" : `<button class="btn sm" data-act="telaCheiaVideo" aria-label="Ver o vídeo em tela cheia">Tela cheia</button>`}
       <button class="btn sm" data-act="fecharVideo">Fechar</button></div></header>
     <div class="body">
       ${player}
@@ -1447,6 +1453,17 @@ function desenharVideo(){
   const ifr=host.querySelector("iframe");
   if(ifr) iniciarSozinho(ifr);
 }
+/* Tela cheia: o app fica travado em pé (manifest), então na tela cheia libera o giro,
+   para o vídeo deitado poder ocupar a tela com o celular virado. Ao sair, volta a travar. */
+function telaCheiaVideo(){
+  const caixa=$("#video .video-frame"); if(!caixa || !caixa.requestFullscreen) return;
+  Promise.resolve(caixa.requestFullscreen({navigationUI:"hide"})).then(() => {
+    try{ const o=screen.orientation; if(o && o.lock) o.lock("any").catch(()=>{}); }catch(e){}
+  }).catch(()=>{});
+}
+document.addEventListener("fullscreenchange", () => {
+  if(!document.fullscreenElement){ try{ const o=screen.orientation; if(o && o.unlock) o.unlock(); }catch(e){} }
+});
 /* O vídeo começa sozinho (autoplay=1, o iframe nasce no toque do ▶). Se o celular só deixar
    começar sem som, o player fica parado: nesse caso, pela API de mensagens do YouTube,
    tira o som e manda tocar. Só age se o player responder e não estiver tocando. */
@@ -3409,6 +3426,7 @@ document.addEventListener("click", ev => {
     case "modoFoco": S.meta=Object.assign({},S.meta||{},{modo:"foco"}); focoIdx=primeiroIncompleto(); save(); render(); break;
     case "verProg": progSheet=id; renderFloat(); break;
     case "verVideo": if(!temVideo(id)) break; videoEx={exId:id}; desenharVideo(); break;
+    case "telaCheiaVideo": telaCheiaVideo(); break;
     case "fecharVideo": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; videoEx=null; desenharVideo(); break;
     case "fecharProg": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; progSheet=null; renderFloat(); break;
     case "exMenu": if(!S.active) break; exMenu=i; renderFloat(); break;

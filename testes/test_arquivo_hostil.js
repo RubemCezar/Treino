@@ -102,7 +102,7 @@ const {build,esperar,clique,digitar,txt,mem,t,fim} = require("./harness.js");
   t(/Upper/.test(w.document.querySelector("#view").textContent) && !w.document.querySelector('[data-act="repeat"][data-id="s1"]'), "treino do arquivado aparece sem Repetir");
   clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(20);
   clique(w,'[data-act="abrirCal"]'); await esperar(20);
-  const ontem=new Date(agora-DIA);
+  const ontem=new Date(agora-DIA+36e5);   // dia em que o treino de "ontem" termina (perto da meia-noite já é hoje)
   if(ontem.getMonth()===new Date(agora).getMonth()){
     clique(w,`[data-act="dia"][data-d="${ontem.getDate()}"]`); await esperar(20);
     t(/Upper/.test(w.document.querySelector("#view").textContent) && !w.document.querySelector('[data-act="repeat"][data-id="s1"]'), "no calendário também fica sem Repetir");
