@@ -1051,6 +1051,15 @@ const VIDEOS_EX = {};   // um vídeo por exercício: o 1º da página que toca f
  [["triceps_na_maquina"],"j4XSuFLiZ6I"],
  [["tesoura_abdominal"],"WjLNmDFUL2s"]
 ].forEach(([chaves,id]) => chaves.forEach(k => { VIDEOS_EX[k]=id; }));
+/* Ponto em que a execução começa nos vídeos longos (segundos), achado na transcrição
+   e nos capítulos de cada vídeo: o vídeo já abre ali. A marca da pessoa (S.meta.videoInicio)
+   vale mais; marca 0 = ver do começo. Vídeos que já começam executando ficam de fora. */
+const VIDEOS_INICIO = {
+ "9FFLBDWXSZA":138, "XmHlIJtEPN4":21, "D3WuIh8spwg":375, "zd5UnlWn-FA":207, "9-V1xBBCRW4":32,
+ "PBBCDvcnQ_w":49, "tPiLhI7TkLE":74, "u4sEGN7FlzQ":22, "CXE0xFEv9K4":19, "ptK0azwOXwM":95,
+ "EuQAfhXBEvs":22, "zgk71dUUt0Y":32, "u1E3_u2gJYE":32, "dw2tBXAZ_dU":12, "RhGjwIUe16E":17,
+ "yIIVjqhl3OU":75, "jMWs_p-W9gY":39
+};
 function videoDoExercicio(exId){
   const proprio = (o,k) => Object.prototype.hasOwnProperty.call(o,k) ? o[k] : undefined;
   const id = proprio(ALIAS_EX, exId) || exId;
@@ -1433,7 +1442,7 @@ function desenharVideo(){
   const vid=videoDoExercicio(videoEx.exId);
   if(!vid){ videoEx=null; return; }
   const ex=exById(videoEx.exId), [titulo, canal, duracao]=VIDEOS[vid];
-  const link="https://www.youtube.com/watch?v="+encodeURIComponent(vid);
+  const link="https://www.youtube.com/watch?v="+encodeURIComponent(vid)+(inicioVideo(vid) ? "&t="+inicioVideo(vid)+"s" : "");
   const player = navigator.onLine===false
     ? `<div class="video-off" role="status"><strong>Sem internet</strong><span>O vídeo precisa de conexão e aparece aqui quando ela voltar.</span></div>`
     : `<div class="video-frame"><iframe src="${ytOrigem()}/embed/${encodeURIComponent(vid)}?rel=0${inicioVideo(vid) ? "&start="+inicioVideo(vid) : ""}&playsinline=1&autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
@@ -1459,16 +1468,20 @@ function desenharVideo(){
 /* Começar no momento certo: muitos vídeos têm 2 a 3 min de conversa antes da execução.
    A pessoa marca uma vez o ponto em que a execução aparece ("Começar daqui") e das
    próximas vezes o vídeo já abre ali (parâmetro start). Guardado por vídeo em S.meta.videoInicio. */
+const inicioValido = v => Number.isFinite(v) && v>=1 && v<36000;
+const inicioPadrao = vid => Object.prototype.hasOwnProperty.call(VIDEOS_INICIO,vid) && inicioValido(VIDEOS_INICIO[vid]) ? VIDEOS_INICIO[vid] : 0;
 function inicioVideo(vid){
-  const m=S.meta && S.meta.videoInicio, v = m && typeof m==="object" && Object.prototype.hasOwnProperty.call(m,vid) ? m[vid] : 0;
-  return Number.isFinite(v) && v>=1 && v<36000 ? Math.floor(v) : 0;
+  const m=S.meta && S.meta.videoInicio, v = m && typeof m==="object" && Object.prototype.hasOwnProperty.call(m,vid) ? m[vid] : undefined;
+  if(v===0) return 0;                    // a pessoa escolheu ver do começo
+  return inicioValido(v) ? Math.floor(v) : inicioPadrao(vid);
 }
 function inicioNoVideo(vid){
-  const ini=inicioVideo(vid);
+  const ini=inicioVideo(vid), padrao=inicioPadrao(vid);
   return `<div class="row" id="videoInicio" style="gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
     <button class="btn sm" data-act="videoMarcarInicio">Começar daqui das próximas vezes</button>
     ${ini ? `<span class="muted tnum" style="font-size:12.5px">Começa em ${mmss(ini)}</span>
       <button class="btn sm ghost" data-act="videoTirarInicio">Ver do começo</button>` : ""}
+    ${!ini && padrao ? `<button class="btn sm ghost" data-act="videoPadraoInicio">Pular para a execução (${mmss(padrao)})</button>` : ""}
   </div>`;
 }
 function marcarInicioVideo(){
@@ -1477,14 +1490,17 @@ function marcarInicioVideo(){
   if(!vid || !Number.isFinite(tempo)){ toast("Dê play no vídeo e pare na execução antes de marcar."); return; }
   const seg=Math.max(0, Math.floor(tempo)-1);   // um segundo antes, para não perder o começo do movimento
   const m=Object.assign({}, (S.meta && S.meta.videoInicio) || {});
-  if(seg>=1) m[vid]=seg; else delete m[vid];
+  if(seg>=1) m[vid]=seg; else if(inicioPadrao(vid)) m[vid]=0; else delete m[vid];
   S.meta=Object.assign({}, S.meta||{}, {videoInicio:m}); save();
   const caixa=$("#videoInicio"); if(caixa) caixa.outerHTML=inicioNoVideo(vid);
   toast(seg>=1 ? "Das próximas vezes o vídeo começa em "+mmss(seg)+"." : "O vídeo vai começar do início.");
 }
-function tirarInicioVideo(){
+function tirarInicioVideo(padrao){
   const vid=videoEx && videoDoExercicio(videoEx.exId); if(!vid) return;
-  const m=Object.assign({}, (S.meta && S.meta.videoInicio) || {}); delete m[vid];
+  const m=Object.assign({}, (S.meta && S.meta.videoInicio) || {});
+  // "Ver do começo": num vídeo com ponto de execução guarda 0 (senão voltaria ao ponto);
+  // "Pular para a execução": tira a marca e volta ao ponto padrão.
+  if(!padrao && inicioPadrao(vid)) m[vid]=0; else delete m[vid];
   S.meta=Object.assign({}, S.meta||{}, {videoInicio:m}); save();
   desenharVideo();
 }
@@ -3497,6 +3513,7 @@ document.addEventListener("click", ev => {
     case "telaCheiaVideo": telaCheiaVideo(); break;
     case "videoMarcarInicio": marcarInicioVideo(); break;
     case "videoTirarInicio": tirarInicioVideo(); break;
+    case "videoPadraoInicio": tirarInicioVideo(true); break;
     case "fecharVideo": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; videoEx=null; desenharVideo(); break;
     case "fecharProg": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break; progSheet=null; renderFloat(); break;
     case "exMenu": if(!S.active) break; exMenu=i; renderFloat(); break;
