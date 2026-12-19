@@ -1670,11 +1670,13 @@ async function irPara(v, t){
   v.currentTime = t; await esperarEvento(v, "seeked", 4000);
 }
 /* Espera o quadro novo de fato aparecer depois de pular no tempo (alguns Android avisam "seeked" antes). */
-function esperarQuadro(v){
+function esperarQuadro(v, st){
   return new Promise(ok => {
-    if(typeof v.requestVideoFrameCallback!=="function") return setTimeout(ok, 30);
-    let fim=false; const sair=()=>{ if(!fim){ fim=true; ok(); } };
-    v.requestVideoFrameCallback(sair); setTimeout(sair, 250);
+    if(typeof v.requestVideoFrameCallback!=="function" || (st && st.semAviso>=3)) return setTimeout(ok, 30);
+    let fim=false; const sair=veio=>{ if(fim) return; fim=true;
+      if(st) st.semAviso = veio ? 0 : (st.semAviso||0)+1;          // 3 seguidos sem aviso: este aparelho não avisa
+      ok(); };
+    v.requestVideoFrameCallback(()=>sair(true)); setTimeout(()=>sair(false), 250);
   });
 }
 /* Lê o vídeo quadro a quadro (pulando no tempo, sem tocar) e devolve os pontos de cada quadro.
@@ -1685,6 +1687,11 @@ async function lerQuadros(arquivo, an){
   if(teste && typeof teste.quadros==="function") return teste.quadros(arquivo, an);
   const v = document.createElement("video");
   v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = an.url;
+  try{ return await lerQuadrosDe(v, an); }
+  finally{ try{ v.pause(); v.removeAttribute("src"); v.load && v.load(); }catch(e){} }
+}
+const comPessoa = qs => qs.filter(q => q.lm).length;
+async function lerQuadrosDe(v, an){
   try{ await esperarEvento(v, "loadeddata", 20000, true); }
   catch(e){ throw Object.assign(new Error("formato"), {causa:e}); }
   let dur = v.duration;
@@ -1698,12 +1705,13 @@ async function lerQuadros(arquivo, an){
   an.prog = 0; an.etapa = "baixando"; atualizarProgresso();
   let ia = await carregarPose("GPU");
   an.etapa = "lendo";
+  const st = {};
   const ler = async () => {
     const quadros = [];
     for(let k=0; k*passo <= total+1e-6; k++){
       if(an.cancelado || analise!==an) throw new Error("cancelado");
       const t = Math.min(k*passo, dur-0.01);
-      await irPara(v, Math.max(0,t)); await esperarQuadro(v);
+      await irPara(v, Math.max(0,t)); await esperarQuadro(v, st);
       ctx.drawImage(v, 0, 0, cv.width, cv.height);
       poseTs += 34;                                   // o MediaPipe exige tempo sempre crescente, entre vídeos também
       let r;
@@ -1711,6 +1719,7 @@ async function lerQuadros(arquivo, an){
       catch(e){
         if(ia.motor!=="GPU") throw Object.assign(new Error("detector"), {causa:e});
         ia = await carregarPose("CPU"); poseTs += 34;            // a GPU deste aparelho não deu conta: segue no processador
+        poseMotores.GPU = poseMotores.CPU;                       // e nos próximos vídeos já começa nele
         try{ r = ia.pose.detectForVideo(cv, poseTs); }catch(e2){ throw Object.assign(new Error("detector"), {causa:e2}); }
       }
       const lm = r && r.landmarks && r.landmarks[0];
@@ -1721,12 +1730,13 @@ async function lerQuadros(arquivo, an){
     return quadros;
   };
   let quadros = await ler();
-  // quase ninguém encontrado com a GPU: tenta uma vez no processador, que em alguns aparelhos acerta mais
-  if(ia.motor==="GPU" && quadros.filter(q=>q.lm).length < quadros.length*0.25){
-    try{ ia = await carregarPose("CPU"); an.etapa = "de novo"; quadros = await ler(); }
+  // quase ninguém encontrado com a GPU: tenta uma vez no processador, que em alguns aparelhos acerta mais;
+  // fica a leitura que achou a pessoa em mais quadros, e o processador vira o padrão se ganhou
+  if(ia.motor==="GPU" && comPessoa(quadros) < quadros.length*0.25){
+    try{ ia = await carregarPose("CPU"); an.etapa = "de novo"; const q2 = await ler();
+      if(comPessoa(q2) > comPessoa(quadros)){ quadros = q2; poseMotores.GPU = poseMotores.CPU; } }
     catch(e){ if(e && e.message==="cancelado") throw e; }
   }
-  v.removeAttribute("src"); v.load && v.load();
   return {w:cv.width, h:cv.height, dur:total, cortado: dur>AN_MAX_SEG+0.5, quadros};
 }
 
@@ -1781,6 +1791,34 @@ function anRepeticoes(s, ts){
   });
   return reps;
 }
+/* O começo e o fim do vídeo costumam ter outro movimento (sentar, ajeitar, levantar), que pode
+   ser maior que a própria repetição: ele vira uma "repetição" a mais e esconde as rasas de verdade.
+   1) Uma repetição na ponta com amplitude bem maior que a das outras (1,5×) sai, e o trecho dela
+      vira "sem dado"; as contas são refeitas sem ele (no máximo 2 vezes).
+   2) Tenta também sem 10% e 20% de cada ponta, e fica com o que achar mais repetições. */
+function anLimparPontas(s, ts){
+  let sm = s, reps = anRepeticoes(sm, ts);
+  for(let volta=0; volta<2 && reps.length>=3; volta++){
+    const med = xs => { const v=xs.slice().sort((a,b)=>a-b); return v[Math.floor(v.length/2)]; };
+    const ult=reps[reps.length-1], pri=reps[0];
+    let de=-1, ate=-1;
+    if(ult.amp > 1.5*med(reps.slice(0,-1).map(r=>r.amp))){ de=reps[reps.length-2].chegada+1; ate=sm.length; }
+    else if(pri.amp > 1.5*med(reps.slice(1).map(r=>r.amp))){ de=0; ate=reps[1].partida; }
+    if(de<0) break;
+    sm = sm.map((x,i) => i>=de && i<ate ? null : x);
+    reps = anRepeticoes(sm, ts);
+  }
+  return reps;
+}
+function anRepsSemPontas(s, ts){
+  let melhor = anLimparPontas(s, ts);
+  [0.1, 0.2].forEach(c => {
+    const a=Math.floor(s.length*c), b=s.length-a;
+    const r = anLimparPontas(s.map((x,i) => i<a || i>=b ? null : x), ts);
+    if(r.length > melhor.length) melhor = r;
+  });
+  return melhor;
+}
 const anLerp = (a,b,p) => a && b ? [a[0]+(b[0]-a[0])*p, a[1]+(b[1]-a[1])*p] : (p<0.5 ? a : b);
 function anPontosEm(d, t){        // pontos (px do vídeo) no tempo t, entre dois quadros analisados
   const q=d.pts, ts=d.ts; if(!q.length) return null;
@@ -1820,7 +1858,11 @@ function processarAnalise(bruto){
   d.semCorpo = comPessoa < Math.max(5, n*0.25);
   // para que lado a pessoa está virada: ponta do pé à frente do calcanhar
   const dx = pts.map(p => p && p[6] && p[7] ? p[7][0]-p[6][0] : null).filter(x=>x!=null).sort((a,b)=>a-b);
-  d.frente = dx.length && dx[Math.floor(dx.length/2)] < 0 ? -1 : 1;
+  let dxs = dx;
+  if(dx.length < 5){         // pés fora do quadro: o nariz fica à frente do ombro
+    dxs = quadros.map((q,i) => q.lm && ok(q.lm[0]) && pts[i] && pts[i][0] ? q.lm[0][0]*w - pts[i][0][0] : null).filter(x=>x!=null).sort((a,b)=>a-b);
+  }
+  d.frente = dxs.length && dxs[Math.floor(dxs.length/2)] < 0 ? -1 : 1;
   const g = (p,i) => p && p[i];
   const brutos = {
     joelho:   pts.map(p => g(p,3)&&g(p,4)&&g(p,5) ? anAngulo(p[3],p[4],p[5]) : null),
@@ -1837,7 +1879,7 @@ function processarAnalise(bruto){
     if(!d.sinais[k]) return;
     const f=anFaixa(d.sinais[k]); if(!f) return;
     d.faixas[k]=f.R;
-    d.repsPor[k]=anRepeticoes(d.sinais[k], d.ts);
+    d.repsPor[k]=anRepsSemPontas(d.sinais[k], d.ts);
     d.repsPor[k].forEach(r => {
       const tr=d.sinais.tronco;
       r.tronco = tr ? Math.max(...tr.slice(r.partida, r.chegada+1).filter(x=>x!=null)) : null;
@@ -1947,7 +1989,8 @@ function atualizarProgresso(){
 const pctTxt = x => Math.round(x*100)+"%";
 function msgSemAnalise(d){
   if(d.semCorpo) return "Não encontrei uma pessoa em boa parte do vídeo. Tente com mais luz e com você maior no quadro.";
-  const faltam = AN_PARTES.filter(([nome]) => d.diag.partes[nome] < 0.35).map(([nome]) => nomePlural(nome));
+  if(d.diag.pessoa < 0.35) return "Só achei você em "+pctTxt(d.diag.pessoa)+" do vídeo. Tente com mais luz, você maior no quadro e comece a filmar já na posição.";
+  const faltam = AN_PARTES.filter(([nome]) => d.diag.partes[nome]*d.diag.pessoa < 0.35).map(([nome]) => nomePlural(nome));
   if(!Object.keys(d.sinais).some(k => k!=="tronco" && d.sinais[k]))
     return "Achei você, mas "+(faltam.length ? "não consegui ver "+listaE(faltam)+" em boa parte do vídeo" : "as articulações ficaram escondidas em boa parte do vídeo")+
       ". Pode ser algo na frente, como a máquina ou os braços. A ponta do pé fora do quadro não atrapalha.";

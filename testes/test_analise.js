@@ -19,7 +19,10 @@ function quadro(t, c, semCorpo, opc){
   const pon=(i,p,v)=>{ lm[i]=[p[0]/W,p[1]/H,v]; };
   [["om",11,12],["co",13,14],["pu",15,16],["qd",23,24],["jo",25,26],["tz",27,28],["ca",29,30],["pe",31,32]]
     .forEach(([k,e,d])=>{ const some=esconde.includes(k); pon(e,c[k],some||perto.includes(k)?.05:.95); pon(d,[c[k][0]+4,c[k][1]+2],some?.05:perto.includes(k)?.9:.35); });
-  return {t, lm: semCorpo ? null : lm.map(p=>Array.isArray(p)?p:[p.x,p.y,p.v])};
+  if(opc && opc.nariz) pon(0,[c.om[0]+50,c.om[1]-80],.95);
+  let out=lm.map(p=>Array.isArray(p)?p:[p.x,p.y,p.v]);
+  if(opc && opc.espelho) out=out.map(p=>[1-p[0],p[1],p[2]]);    // a mesma pessoa virada para a esquerda
+  return {t, lm: semCorpo ? null : out};
 }
 // 1 s parado, 4 repetições de 2,5 s (descida 1 s, 0,3 s embaixo, subida 1,2 s); a 3ª é mais rasa e a 4ª inclina mais
 function serie(opc){
@@ -36,7 +39,13 @@ function serie(opc){
     }
     qs.push(quadro(t, corpo(j,tr), opc && opc.semCorpo, opc));
   }
-  return {w:W,h:H,dur,cortado:false,quadros:qs};
+  let fimT=dur;
+  if(opc && opc.levanta){          // depois da série, 2 s de um movimento bem maior (sair da máquina, pegar algo no chão)
+    for(let k=1;k*1/FPS<=2;k++){ const u=k/FPS, f=u<1?u:2-u, ease=0.5-0.5*Math.cos(Math.PI*f);
+      qs.push(quadro(dur+u, corpo(178-158*ease, 12+50*ease), false, opc)); }
+    fimT=dur+2;
+  }
+  return {w:W,h:H,dur:fimT,cortado:false,quadros:qs};
 }
 (async () => {
   console.log("== análise de execução ==");
@@ -133,11 +142,25 @@ function serie(opc){
   await voltar();
   proximo=serie({esconde:["pe","ca"]}); await escolher();
   t(d.querySelectorAll(".an-rep").length===4, "ponta do pé e calcanhar fora do quadro: analisa normal ("+d.querySelectorAll(".an-rep").length+" rep.)");
+  proximo=serie({levanta:true}); await escolher();
+  const lev=[...host().querySelectorAll(".an-rep")].map(x=>+((x.textContent.match(/(\d+)° de amplitude/)||[])[1]));
+  t(lev.length===4 && /medidas pelo joelho/.test(A()) && lev[2]<70 && lev.every(x=>x>40 && x<100), "movimento maior no fim (levantar, pegar algo): ainda acha as 4 de verdade ("+lev.join(", ")+")");
+  // lado para onde a pessoa olha, sem os pés no quadro: o fantasma salvo tem de sair igual
+  proximo=serie(); await escolher(); clique(w,'[data-act="anSalvarModelo"][data-i="1"]'); await esperar(20);
+  const pd=S().meta.modelosExec.agachamento_livre.pose;
+  proximo=serie({espelho:true, esconde:["pe","ca"], nariz:true}); await escolher(); clique(w,'[data-act="anSalvarModelo"][data-i="1"]'); await esperar(20);
+  const pe=S().meta.modelosExec.agachamento_livre.pose;
+  t(pd[12] && pe[12] && Math.sign(pd[12][0][0])===Math.sign(pe[12][0][0]) && Math.abs(pd[12][4][0]-pe[12][4][0])<0.15,
+    "virado para a esquerda e sem os pés: o modelo sai igual ao de quem está virado para a direita ("+(pd[12]&&pd[12][4][0])+" / "+(pe[12]&&pe[12][4][0])+")");
+  clique(w,'[data-act="anApagarModelo"]'); await esperar(20);
   proximo=serie({escondePerto:["qd","jo","tz"]}); await escolher();
   t(d.querySelectorAll(".an-rep").length===4, "quadril e joelho escondidos do lado de perto: usa o outro lado");
   proximo=serie({esconde:["co","pu","qd","jo","tz","pe","ca"]}); await escolher();
   t(/não consegui ver os cotovelos, os punhos, o quadril, os joelhos e os tornozelos/.test(A()) && /máquina ou os braços/.test(A()), "só ombro visível: diz o que faltou");
   t(/Visto: ombro 100%/.test(A()), "mostra quanto de cada parte foi visto");
+  { const q=serie(); q.quadros.forEach((x,i)=>{ if(i%3!==0) x.lm=null; }); proximo=q; }   // pessoa em só 1/3 dos quadros
+  await escolher();
+  t(/Só achei você em 3\d% do vídeo/.test(A()), "pessoa em pouco do vídeo: diz quanto achou ("+(A().match(/Só achei[^.]*\./)||[""])[0]+")");
   proximo=serie({parado:true}); await escolher();
   t(/não vi um movimento que se repete/.test(A()), "sem movimento: avisa que não viu repetição");
   w.__analiseTeste={quadros: async()=>{ throw new Error("formato"); }};
