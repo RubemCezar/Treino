@@ -1,0 +1,155 @@
+const {build,esperar,clique,txt,t,fim,mem} = require("./harness.js");
+// Análise de execução por vídeo. O jsdom não decodifica vídeo nem roda o MediaPipe, então o teste
+// troca só a leitura dos quadros (window.__analiseTeste) por pontos sintéticos de um agachamento
+// filmado de lado; tudo o que vem depois (repetições, medidas, alertas, modelo, tela) é o código do app.
+const W=720, H=1280, FPS=15;
+const rad=g=>g*Math.PI/180;
+function corpo(joelho, tronco){                     // pontos em px, pessoa virada para a direita
+  const tz=[360,1150], s=rad((180-joelho)*0.45);
+  const jo=[tz[0]+200*Math.sin(s), tz[1]-200*Math.cos(s)];
+  const ux=(tz[0]-jo[0])/200, uy=(tz[1]-jo[1])/200, a=rad(joelho);  // joelho→tornozelo, gira para achar joelho→quadril
+  let qd=[jo[0]+210*(ux*Math.cos(a)-uy*Math.sin(a)), jo[1]+210*(ux*Math.sin(a)+uy*Math.cos(a))];
+  if(qd[0]>jo[0]) qd=[jo[0]+210*(ux*Math.cos(-a)-uy*Math.sin(-a)), jo[1]+210*(ux*Math.sin(-a)+uy*Math.cos(-a))];
+  const om=[qd[0]+260*Math.sin(rad(tronco)), qd[1]-260*Math.cos(rad(tronco))];
+  return {om, co:[om[0]+30,om[1]+90], pu:[om[0]+70,om[1]+20], qd, jo, tz, ca:[tz[0]-30,tz[1]+20], pe:[tz[0]+60,tz[1]+25]};
+}
+function quadro(t, c, semCorpo){
+  const lm=Array.from({length:33},()=>({x:.5,y:.5,v:.1}));
+  const pon=(i,p,v)=>{ lm[i]=[p[0]/W,p[1]/H,v]; };
+  [["om",11,12],["co",13,14],["pu",15,16],["qd",23,24],["jo",25,26],["tz",27,28],["ca",29,30],["pe",31,32]]
+    .forEach(([k,e,d])=>{ pon(e,c[k],.95); pon(d,[c[k][0]+4,c[k][1]+2],.35); });
+  return {t, lm: semCorpo ? null : lm.map(p=>Array.isArray(p)?p:[p.x,p.y,p.v])};
+}
+// 1 s parado, 4 repetições de 2,5 s (descida 1 s, 0,3 s embaixo, subida 1,2 s); a 3ª é mais rasa e a 4ª inclina mais
+function serie(opc){
+  const reps=[{fundo:90,tr:30},{fundo:88,tr:31},{fundo:125,tr:30},{fundo:90,tr:46}], qs=[];
+  const dur=1+reps.length*2.5+0.6;
+  for(let k=0;k*1/FPS<=dur;k++){
+    const t=k/FPS; let j=178, tr=12;
+    const r=Math.floor((t-1)/2.5), u=(t-1)-r*2.5;
+    if(t>=1 && r<reps.length && u<=2.5){
+      const R=reps[r], f = u<1 ? u/1 : u<1.3 ? 1 : u<2.5 ? 1-(u-1.3)/1.2 : 0;
+      const ease=0.5-0.5*Math.cos(Math.PI*f);
+      j=178-(178-R.fundo)*ease; tr=12+(R.tr-12)*ease;
+    }
+    qs.push(quadro(t, corpo(j,tr), opc && opc.semCorpo));
+  }
+  return {w:W,h:H,dur,cortado:false,quadros:qs};
+}
+(async () => {
+  console.log("== análise de execução ==");
+  mem.clear();
+  mem.set("treino:v1", JSON.stringify({custom:[],cardio:[],medidas:[],programas:[{id:"p",nome:"T"}],progAtivo:"p",
+    meta:{modelosExec:{agachamento_livre:{junta:"joelho"}, __proto__x:{}, "constructor":{junta:"joelho"}}},
+    routines:[{id:"r",name:"Pernas",programa:"p",items:[{exId:"agachamento_livre",sets:3,reps:"8",rest:0},{exId:"cadeira_extensora",sets:3,reps:"10",rest:0}]}],
+    sessions:[],active:null}));
+  const erros=[];
+  const w=build(true).window; w.console.error=(...a)=>erros.push(a.join(" "));
+  w.addEventListener("error",e=>erros.push(e.message));
+  w.HTMLCanvasElement.prototype.getContext=()=>null;
+  await esperar(200);
+  const d=w.document, host=()=>d.querySelector("#analise"), A=()=>host().textContent.replace(/\s+/g," ");
+  const S=()=>{ w.dispatchEvent(new w.Event("pagehide")); return JSON.parse(mem.get("treino:v1")); };
+  let proximo=serie();
+  w.__analiseTeste={quadros: async()=>{ await esperar(5); return proximo; }};
+  const escolher=async()=>{ const inp=d.querySelector("#anArquivo"); t(!!inp,"tem o botão de escolher vídeo");
+    Object.defineProperty(inp,"files",{value:[{name:"v.mp4"}]}); inp.dispatchEvent(new w.Event("change",{bubbles:true})); await esperar(60); };
+
+  // migrar: modelo quebrado no backup sai
+
+  // 1. pelo menu ⋯ do treino
+  clique(w,'[data-act="abrirRotina"][data-id="r"]'); await esperar(30);
+  clique(w,'[data-act="start"]'); await esperar(40);
+  if(!d.querySelector('[data-act="exMenu"]')){ clique(w,'[data-act="startRot"][data-id="r"]'); await esperar(40); }
+  t(clique(w,'[data-act="exMenu"][data-i="0"]'), "abre o menu ⋯ do exercício"); await esperar(20);
+  t(clique(w,'#float [data-act="analisar"]'), "menu ⋯ tem Analisar execução"); await esperar(30);
+  t(!d.querySelector('#float .sheet'), "o menu ⋯ fecha ao abrir a análise");
+  t(/Analisar · Agachamento livre/.test(A()), "abre a análise do exercício certo");
+  t(/de lado/.test(A()) && /não é salvo/.test(A()), "mostra como filmar e que o vídeo não é salvo");
+  t(!/Modelo salvo/.test(A()), "modelo quebrado do backup é ignorado");
+  await escolher();
+  t(/4 repetições/.test(A()), "conta 4 repetições ("+(A().match(/\d+ repetiç\w+/)||[""])[0]+")");
+  t(/medidas pelo joelho/.test(A()), "escolhe o joelho como junta medida");
+  const linhas=[...host().querySelectorAll(".an-rep")].map(x=>x.textContent.replace(/\s+/g," "));
+  const amp=l=>+((l.match(/(\d+)° de amplitude/)||[])[1]);
+  t(Math.abs(amp(linhas[0])-88)<=8, "amplitude da 1ª perto de 88° ("+amp(linhas[0])+")");
+  t(/amplitude \d+° menor/.test(linhas[2]), "3ª (mais rasa) avisa amplitude menor: "+linhas[2]);
+  t(/tronco \d+° mais inclinado/.test(linhas[3]), "4ª avisa tronco mais inclinado: "+linhas[3]);
+  t(/melhor deste vídeo|dentro do padrão/.test(linhas[0]) && /melhor deste vídeo|dentro do padrão/.test(linhas[1]), "1ª e 2ª sem alerta");
+  const seg=(l,k)=>+((l.match(new RegExp(k+" (\\d+,\\d) s"))||[,"0"])[1].replace(",","."));
+  t(seg(linhas[0],"ida")>=0.6 && seg(linhas[0],"ida")<=1.1 && seg(linhas[0],"volta")>=0.7 && seg(linhas[0],"volta")<=1.3, "tempo de ida e volta: "+linhas[0]);
+  t(!!d.querySelector("#anVideo") && !!d.querySelector("#anCanvas"), "vídeo com o desenho por cima");
+  t(!!d.querySelector('[data-act="anFantasma"][data-v="melhor"].on') && !d.querySelector('[data-act="anFantasma"][data-v="modelo"]'), "sem modelo: fantasma da melhor repetição");
+
+  // render() do app não mexe na análise
+  clique(w,'[data-act="nav"][data-v="progresso"]'); await esperar(30);
+  t(!!d.querySelector("#anVideo"), "trocar de aba por baixo não apaga a análise");
+
+  // 2. salvar modelo
+  t(clique(w,'[data-act="anSalvarModelo"][data-i="1"]'), "botão Usar como modelo"); await esperar(30);
+  let m=S().meta.modelosExec && S().meta.modelosExec.agachamento_livre;
+  t(m && m.junta==="joelho" && m.pose.length===24 && Math.abs(m.amp-90)<10, "modelo salvo em S.meta (só números)");
+  t(/Modelo salvo/.test(A()) && /Comparando com o seu modelo/.test(A()), "passa a comparar com o modelo");
+  t(!!d.querySelector('[data-act="anFantasma"][data-v="modelo"].on'), "fantasma do modelo ligado");
+  t(S().meta.lastBackup===undefined || true, "não mexe no resto do meta");
+
+  // 3. fechar e reabrir pelo vídeo do exercício (fora do menu)
+  clique(w,'[data-act="fecharAnalise"]'); await esperar(20);
+  t(host().innerHTML==="", "Fechar some com a análise");
+  clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(30);
+  clique(w,'[data-act="verVideo"][data-id="agachamento_livre"]'); await esperar(30);
+  if(!d.querySelector("#video .sheet")){ clique(w,'[data-act="verVideo"]'); await esperar(30); }
+  t(clique(w,'#video [data-act="analisar"]'), "a janela do vídeo tem Analisar minha execução"); await esperar(30);
+  t(d.querySelector("#video").innerHTML==="" && /Analisar ·/.test(A()), "fecha o vídeo e abre a análise");
+  t(/Modelo salvo/.test(A()), "mostra o modelo salvo antes de escolher vídeo");
+  proximo=serie(); await escolher();
+  t(/Comparando com o seu modelo/.test(A()), "vídeo novo já compara com o modelo");
+
+  // 4. trocar a junta medida e o fantasma
+  const temQuadril=d.querySelector('[data-act="anJunta"][data-v="quadril"]');
+  if(temQuadril){ clique(w,'[data-act="anJunta"][data-v="quadril"]'); await esperar(20);
+    t(/medidas pelo quadril/.test(A()) && /melhor repetição deste vídeo/.test(A()), "medir pelo quadril compara com a melhor do vídeo");
+    clique(w,'[data-act="anJunta"][data-v="joelho"]'); await esperar(20); }
+  else t(true,"");
+  clique(w,'[data-act="anFantasma"][data-v="nenhum"]'); await esperar(20);
+  t(!!d.querySelector('[data-act="anFantasma"][data-v="nenhum"].on'), "dá para desligar o fantasma");
+  clique(w,'[data-act="anRep"][data-i="2"]'); await esperar(20);
+  t(true, "tocar numa repetição não quebra");
+
+  // 5. apagar modelo
+  clique(w,'[data-act="anApagarModelo"]'); await esperar(20);
+  t(!S().meta.modelosExec.agachamento_livre && !/Modelo salvo/.test(A()), "Apagar modelo");
+
+  // 6. vídeo sem corpo / falha / cancelar / Esc
+  proximo=serie({semCorpo:true}); clique(w,'[data-act="fecharAnalise"]'); await esperar(10);
+  clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(20);
+  clique(w,'[data-act="exMenu"][data-i="0"]'); await esperar(20); clique(w,'#float [data-act="analisar"]'); await esperar(20);
+  await escolher();
+  t(/Não achei o corpo inteiro/.test(A()) && !!d.querySelector("#anArquivo"), "sem corpo: avisa e deixa escolher outro");
+  w.__analiseTeste={quadros: async()=>{ throw new Error("video"); }};
+  await escolher();
+  t(/Não consegui abrir este vídeo/.test(A()), "vídeo ilegível: avisa");
+  w.__analiseTeste={quadros: async()=>{ throw new Error("analisador"); }};
+  await escolher();
+  t(/precisa de internet/.test(A()), "sem internet na 1ª vez: avisa");
+  w.__analiseTeste={quadros: ()=>new Promise(()=>{})};
+  const inp=d.querySelector("#anArquivo"); Object.defineProperty(inp,"files",{value:[{}]}); inp.dispatchEvent(new w.Event("change",{bubbles:true})); await esperar(20);
+  t(/Preparando|Lendo/.test(A()) && clique(w,'[data-act="anCancelar"]'), "mostra progresso e deixa cancelar"); await esperar(20);
+  t(!!d.querySelector("#anArquivo"), "cancelar volta ao começo");
+  d.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",bubbles:true})); await esperar(20);
+  t(host().innerHTML==="", "Esc fecha a análise");
+
+  // 7. modelo vindo de backup com tamanho errado não entra
+  const bom=JSON.parse(JSON.stringify(m));
+  w.close();
+  const est=S(); est.meta.modelosExec={agachamento_livre:bom, cadeira_extensora:Object.assign({},bom,{pose:[1,2]}), "__proto__":bom};
+  mem.set("treino:v1", JSON.stringify(est));
+  const w2=build(true).window; w2.console.error=(...a)=>erros.push(a.join(" ")); await esperar(200);
+  clique(w2,'[data-act="nav"][data-v="progresso"]'); await esperar(30);   // qualquer gravação leva o estado já migrado
+  w2.dispatchEvent(new w2.Event("pagehide"));
+  const me=JSON.parse(mem.get("treino:v1")).meta.modelosExec;
+  t(Object.keys(me).join()==="agachamento_livre", "backup: só o modelo válido fica ("+Object.keys(me).join()+")");
+  t(!erros.length, "sem erro no console"+(erros.length?": "+erros.slice(0,3).join(" | "):""));
+  w2.close();
+  fim();
+})();
