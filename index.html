@@ -124,6 +124,7 @@
   .pick{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);cursor:pointer}
   .pick:hover{background:var(--hover)}
   .btn.vbtn,.vbtn{flex:none;width:34px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px;border-radius:8px}
+  .btn.abtn,.abtn{flex:none;width:34px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px;margin-left:4px;border-radius:8px}
   /* vídeo de execução */
   .video-frame{position:relative;width:100%;aspect-ratio:16/9;background:var(--bar-bg);border-radius:10px;overflow:hidden}
   .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -1101,6 +1102,12 @@ function botaoVideoCurto(exId, nome, reservar){
           aria-label="Ver vídeo de execução de ${esc(nome)}" title="Vídeo de execução">▶</button>`;
 }
 
+/* Botão curto de análise de execução, ao lado do ▶ (vale também para exercício sem vídeo). */
+function botaoAnalisarCurto(exId, nome){
+  return `<button class="btn ghost abtn" data-act="analisar" data-id="${esc(exId)}" aria-label="Analisar execução de ${esc(nome)}" title="Analisar execução">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h2.5l1.5-2.5h8L17.5 8H20v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>`;
+}
+
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
    e também depois de restaurar um backup antigo. */
 const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas", puxada_pegada_neutra:"puxada_fechada"};
@@ -1614,7 +1621,7 @@ const AN_LIGA = [[0,1],[1,2],[0,3],[3,4],[4,5],[5,6],[6,7],[5,7]];
 const AN_JUNTAS = {joelho:"Joelho", quadril:"Quadril", cotovelo:"Cotovelo", ombro:"Ombro"};
 const AN_VERTICE = {joelho:4, quadril:3, cotovelo:1, ombro:0};   // onde escrever o ângulo no desenho
 let analise = null;          // {exId, fase:"inicio"|"lendo"|"pronto"|"erro", ...}; não vai para S
-let posePromessa = null, poseTs = 0;
+let poseTs = 0;
 
 const temChave = (o,k) => !!o && typeof o==="object" && Object.prototype.hasOwnProperty.call(o,k);
 const chaveSegura = k => typeof k==="string" && /^[\w-]{1,80}$/.test(k) && k!=="__proto__" && k!=="constructor" && k!=="prototype";
@@ -1635,15 +1642,18 @@ function limparModelos(ms){
 }
 const modeloDe = exId => { const ms=S.meta && S.meta.modelosExec; return temChave(ms,exId) && modeloValido(ms[exId]) ? ms[exId] : null; };
 
-function carregarPose(){
-  if(!posePromessa) posePromessa = (async () => {
+const poseMotores = {};        // "GPU" / "CPU" -> promessa do PoseLandmarker
+function carregarPose(motor){
+  motor = motor==="CPU" ? "CPU" : "GPU";
+  if(!poseMotores[motor]) poseMotores[motor] = (async () => {
     const mp = await import(MP_BASE+"/vision_bundle.mjs");
     const arquivos = await mp.FilesetResolver.forVisionTasks(MP_BASE+"/wasm");
     const criar = d => mp.PoseLandmarker.createFromOptions(arquivos, {baseOptions:{modelAssetPath:MP_MODELO, delegate:d},
-      runningMode:"VIDEO", numPoses:1, minPoseDetectionConfidence:0.5, minPosePresenceConfidence:0.5, minTrackingConfidence:0.5});
-    try{ return await criar("GPU"); }catch(e){ return await criar("CPU"); }
-  })().catch(e => { posePromessa=null; throw Object.assign(new Error("analisador"), {causa:e}); });
-  return posePromessa;
+      runningMode:"VIDEO", numPoses:1, minPoseDetectionConfidence:0.3, minPosePresenceConfidence:0.3, minTrackingConfidence:0.3});
+    if(motor==="CPU") return {pose: await criar("CPU"), motor:"CPU"};
+    try{ return {pose: await criar("GPU"), motor:"GPU"}; }catch(e){ return {pose: await criar("CPU"), motor:"CPU"}; }
+  })().catch(e => { delete poseMotores[motor]; throw Object.assign(new Error("analisador"), {causa:e}); });
+  return poseMotores[motor];
 }
 function esperarEvento(el, nome, ms, falhaNoTempo){
   return new Promise((ok,falha) => {
@@ -1659,33 +1669,65 @@ async function irPara(v, t){
   if(Math.abs(v.currentTime - t) < 0.002) return;
   v.currentTime = t; await esperarEvento(v, "seeked", 4000);
 }
-/* Lê o vídeo quadro a quadro (pulando no tempo, sem tocar) e devolve os pontos de cada quadro. */
+/* Espera o quadro novo de fato aparecer depois de pular no tempo (alguns Android avisam "seeked" antes). */
+function esperarQuadro(v){
+  return new Promise(ok => {
+    if(typeof v.requestVideoFrameCallback!=="function") return setTimeout(ok, 30);
+    let fim=false; const sair=()=>{ if(!fim){ fim=true; ok(); } };
+    v.requestVideoFrameCallback(sair); setTimeout(sair, 250);
+  });
+}
+/* Lê o vídeo quadro a quadro (pulando no tempo, sem tocar) e devolve os pontos de cada quadro.
+   Cada quadro é desenhado num canvas antes de ir ao MediaPipe: o desenho já sai na posição certa
+   (vídeo de celular costuma vir "deitado" com uma marca de rotação) e menor, o que acelera. */
 async function lerQuadros(arquivo, an){
   const teste = window.__analiseTeste;               // os testes trocam só esta leitura (o jsdom não decodifica vídeo)
   if(teste && typeof teste.quadros==="function") return teste.quadros(arquivo, an);
   const v = document.createElement("video");
   v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = an.url;
-  await esperarEvento(v, "loadeddata", 20000, true);
+  try{ await esperarEvento(v, "loadeddata", 20000, true); }
+  catch(e){ throw Object.assign(new Error("formato"), {causa:e}); }
   let dur = v.duration;
   if(!Number.isFinite(dur)){ v.currentTime = 1e7; await esperarEvento(v, "seeked", 5000); dur = v.duration; }   // gravação sem duração no cabeçalho
-  if(!Number.isFinite(dur) || dur<=0 || !v.videoWidth) throw new Error("video");
+  if(!Number.isFinite(dur) || dur<=0 || !v.videoWidth) throw new Error("formato");
   const total = Math.min(dur, AN_MAX_SEG), passo = total<=20 ? 1/15 : total<=40 ? 1/10 : 1/7;
+  const fator = Math.min(1, 640/Math.max(v.videoWidth, v.videoHeight));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(2, Math.round(v.videoWidth*fator)); cv.height = Math.max(2, Math.round(v.videoHeight*fator));
+  const ctx = cv.getContext("2d");
   an.prog = 0; an.etapa = "baixando"; atualizarProgresso();
-  const pose = await carregarPose();
+  let ia = await carregarPose("GPU");
   an.etapa = "lendo";
-  const quadros = [];
-  for(let k=0; k*passo <= total+1e-6; k++){
-    if(an.cancelado || analise!==an) throw new Error("cancelado");
-    const t = Math.min(k*passo, dur-0.01);
-    await irPara(v, Math.max(0,t));
-    poseTs += 34;                                   // o MediaPipe exige tempo sempre crescente, entre vídeos também
-    const r = pose.detectForVideo(v, poseTs), lm = r && r.landmarks && r.landmarks[0];
-    quadros.push({t, lm: lm ? lm.map(p => [p.x, p.y, p.visibility==null ? 1 : p.visibility]) : null});
-    an.prog = Math.min(1, t/total); atualizarProgresso();
-    if(k%5===4) await new Promise(r => setTimeout(r,0));   // deixa a tela respirar
+  const ler = async () => {
+    const quadros = [];
+    for(let k=0; k*passo <= total+1e-6; k++){
+      if(an.cancelado || analise!==an) throw new Error("cancelado");
+      const t = Math.min(k*passo, dur-0.01);
+      await irPara(v, Math.max(0,t)); await esperarQuadro(v);
+      ctx.drawImage(v, 0, 0, cv.width, cv.height);
+      poseTs += 34;                                   // o MediaPipe exige tempo sempre crescente, entre vídeos também
+      let r;
+      try{ r = ia.pose.detectForVideo(cv, poseTs); }
+      catch(e){
+        if(ia.motor!=="GPU") throw Object.assign(new Error("detector"), {causa:e});
+        ia = await carregarPose("CPU"); poseTs += 34;            // a GPU deste aparelho não deu conta: segue no processador
+        try{ r = ia.pose.detectForVideo(cv, poseTs); }catch(e2){ throw Object.assign(new Error("detector"), {causa:e2}); }
+      }
+      const lm = r && r.landmarks && r.landmarks[0];
+      quadros.push({t, lm: lm ? lm.map(p => [p.x, p.y, p.visibility==null ? 1 : p.visibility]) : null});
+      an.prog = Math.min(1, t/total); atualizarProgresso();
+      if(k%5===4) await new Promise(r => setTimeout(r,0));   // deixa a tela respirar
+    }
+    return quadros;
+  };
+  let quadros = await ler();
+  // quase ninguém encontrado com a GPU: tenta uma vez no processador, que em alguns aparelhos acerta mais
+  if(ia.motor==="GPU" && quadros.filter(q=>q.lm).length < quadros.length*0.25){
+    try{ ia = await carregarPose("CPU"); an.etapa = "de novo"; quadros = await ler(); }
+    catch(e){ if(e && e.message==="cancelado") throw e; }
   }
   v.removeAttribute("src"); v.load && v.load();
-  return {w:v.videoWidth, h:v.videoHeight, dur:total, cortado: dur>AN_MAX_SEG+0.5, quadros};
+  return {w:cv.width, h:cv.height, dur:total, cortado: dur>AN_MAX_SEG+0.5, quadros};
 }
 
 /* ----- contas (sem DOM) ----- */
@@ -1762,14 +1804,20 @@ function anPostura(d, rep){
   }
   return pose;
 }
+const AN_PARTES = [["ombro",0],["cotovelo",1],["punho",2],["quadril",3],["joelho",4],["tornozelo",5]];
 function processarAnalise(bruto){
-  const {w, h, quadros} = bruto;
+  const {w, h, quadros} = bruto, MIN = 0.2;
+  const ok = p => p && p[2]>=MIN && numOk(p[0]) && numOk(p[1]);
   const visivel = lado => quadros.reduce((s,q) => s + (q.lm ? AN_LADO[lado].slice(0,6).reduce((a,k) => a + (q.lm[k] ? q.lm[k][2] : 0), 0) : 0), 0);
-  const lado = visivel("e") >= visivel("d") ? "e" : "d", ids = AN_LADO[lado];
-  const pts = quadros.map(q => q.lm ? ids.map(k => { const p=q.lm[k]; return p && p[2]>=0.3 && numOk(p[0]) && numOk(p[1]) ? [p[0]*w, p[1]*h] : null; }) : null);
-  const comCorpo = pts.filter(p => p && p[0] && p[3]).length;
+  const lado = visivel("e") >= visivel("d") ? "e" : "d", ids = AN_LADO[lado], outro = AN_LADO[lado==="e"?"d":"e"];
+  // de lado, os dois lados quase se sobrepõem na imagem: ponto escondido usa o do outro lado
+  const pts = quadros.map(q => q.lm ? ids.map((k,i) => { const p = ok(q.lm[k]) ? q.lm[k] : ok(q.lm[outro[i]]) ? q.lm[outro[i]] : null;
+    return p ? [p[0]*w, p[1]*h] : null; }) : null);
+  const n = quadros.length, comPessoa = pts.filter(Boolean).length;
   const d = {w, h, dur:bruto.dur, cortado:!!bruto.cortado, lado, pts, ts:quadros.map(q=>q.t), sinais:{}, faixas:{}, repsPor:{}, posturas:{}};
-  d.semCorpo = comCorpo < Math.max(5, quadros.length*0.4);
+  d.diag = {quadros:n, pessoa: n ? comPessoa/n : 0, partes:{}};
+  AN_PARTES.forEach(([nome,i]) => { d.diag.partes[nome] = comPessoa ? pts.filter(p => p && p[i]).length/comPessoa : 0; });
+  d.semCorpo = comPessoa < Math.max(5, n*0.25);
   // para que lado a pessoa está virada: ponta do pé à frente do calcanhar
   const dx = pts.map(p => p && p[6] && p[7] ? p[7][0]-p[6][0] : null).filter(x=>x!=null).sort((a,b)=>a-b);
   d.frente = dx.length && dx[Math.floor(dx.length/2)] < 0 ? -1 : 1;
@@ -1783,7 +1831,7 @@ function processarAnalise(bruto){
   };
   Object.keys(brutos).forEach(k => {
     const s=brutos[k], validos=s.filter(x=>x!=null).length;
-    d.sinais[k] = validos >= Math.max(5, s.length*0.6) ? anSuavizar(anPreencher(s)) : null;
+    d.sinais[k] = validos >= Math.max(5, s.length*0.35) ? anSuavizar(anPreencher(s)) : null;
   });
   Object.keys(AN_JUNTAS).forEach(k => {
     if(!d.sinais[k]) return;
@@ -1839,7 +1887,7 @@ function fecharAnalise(semDesenhar){
 }
 function dicasFilmagem(){
   return `<ul class="muted an-dicas">
-    <li>Celular parado e apoiado, filmando <strong>de lado</strong>, com o corpo todo no quadro.</li>
+    <li>Celular parado e apoiado, filmando <strong>de lado</strong>, com o corpo no quadro (a ponta do pé pode ficar de fora).</li>
     <li>Uma série curta, de 5 a 20 segundos. Até 1 minuto é analisado.</li>
     <li>Boa luz e sem outra pessoa passando na frente.</li></ul>`;
 }
@@ -1859,7 +1907,7 @@ function desenharAnalise(){
   const ex=exById(an.exId);
   let corpo="";
   if(an.fase==="inicio" || an.fase==="erro"){
-    corpo = `${an.fase==="erro" ? `<p class="an-erro" role="alert">${esc(an.msg||"Não deu certo.")}</p>` : ""}
+    corpo = `${an.fase==="erro" ? `<p class="an-erro" role="alert">${esc(an.msg||"Não deu certo.")}</p>${an.detalhe?`<p class="muted" style="font-size:11.5px;margin-top:4px">${esc(an.detalhe)}</p>`:""}` : ""}
       <p style="font-size:14px">O app marca as articulações no vídeo, conta as repetições e mostra amplitude, tronco e tempo de cada uma.</p>
       ${dicasFilmagem()}
       <label class="btn primary wide an-escolher">Filmar ou escolher vídeo<input type="file" accept="video/*" id="anArquivo" hidden></label>
@@ -1887,7 +1935,8 @@ function desenharAnalise(){
   if(an.fase==="pronto") montarPlayer(an);
 }
 function etapaTexto(an){
-  return an.etapa==="baixando" ? "Preparando o analisador…" : "Lendo o vídeo: "+Math.round((an.prog||0)*100)+"%";
+  return an.etapa==="baixando" ? "Preparando o analisador…"
+       : (an.etapa==="de novo" ? "Tentando de novo, com mais cuidado: " : "Lendo o vídeo: ")+Math.round((an.prog||0)*100)+"%";
 }
 function atualizarProgresso(){
   const an=analise; if(!an) return;
@@ -1895,18 +1944,32 @@ function atualizarProgresso(){
   if(e) e.textContent=etapaTexto(an);
   if(b) b.style.width=Math.round((an.prog||0)*100)+"%";
 }
+const pctTxt = x => Math.round(x*100)+"%";
+function msgSemAnalise(d){
+  if(d.semCorpo) return "Não encontrei uma pessoa em boa parte do vídeo. Tente com mais luz e com você maior no quadro.";
+  const faltam = AN_PARTES.filter(([nome]) => d.diag.partes[nome] < 0.35).map(([nome]) => nomePlural(nome));
+  if(!Object.keys(d.sinais).some(k => k!=="tronco" && d.sinais[k]))
+    return "Achei você, mas "+(faltam.length ? "não consegui ver "+listaE(faltam)+" em boa parte do vídeo" : "as articulações ficaram escondidas em boa parte do vídeo")+
+      ". Pode ser algo na frente, como a máquina ou os braços. A ponta do pé fora do quadro não atrapalha.";
+  return "Achei você, mas não vi um movimento que se repete. Filme a série inteira, com pelo menos 2 repetições.";
+}
+const nomePlural = n => ({ombro:"os ombros",cotovelo:"os cotovelos",punho:"os punhos",quadril:"o quadril",joelho:"os joelhos",tornozelo:"os tornozelos"})[n] || n;
+const listaE = xs => xs.length<2 ? xs.join("") : xs.slice(0,-1).join(", ")+" e "+xs[xs.length-1];
+function detalheAnalise(d){
+  return "Pessoa em "+pctTxt(d.diag.pessoa)+" do vídeo. Visto: "+AN_PARTES.map(([nome]) => nome+" "+pctTxt(d.diag.partes[nome])).join(", ")+".";
+}
 async function comecarAnalise(arquivo){
   const an=analise; if(!an) return;
   if(an.url && URL.revokeObjectURL) URL.revokeObjectURL(an.url);
-  Object.assign(an, {fase:"lendo", prog:0, etapa:"abrindo", msg:"", dados:null, cancelado:false,
+  Object.assign(an, {fase:"lendo", prog:0, etapa:"abrindo", msg:"", detalhe:"", dados:null, cancelado:false,
     url: URL.createObjectURL ? URL.createObjectURL(arquivo) : ""});
   desenharAnalise();
   try{
     const bruto=await lerQuadros(arquivo, an);
     if(analise!==an || an.cancelado) return;
     const d=processarAnalise(bruto);
-    if(d.semCorpo || !d.juntaAuto){
-      an.fase="erro"; an.msg="Não achei o corpo inteiro em boa parte do vídeo. Filme de lado, com o corpo todo no quadro.";
+    if(d.semCorpo || !d.juntaAuto || !(d.repsPor[d.juntaAuto]||[]).length){
+      an.fase="erro"; an.msg=msgSemAnalise(d); an.detalhe=detalheAnalise(d);
     } else {
       const mod=modeloDe(an.exId);
       an.dados=d; an.fase="pronto"; an.rate=0.5;
@@ -1916,8 +1979,13 @@ async function comecarAnalise(arquivo){
   }catch(e){
     if(analise!==an || an.cancelado) return;
     an.fase="erro";
-    an.msg = e && e.message==="analisador" ? "Não consegui baixar o analisador. Na primeira vez ele precisa de internet."
-           : "Não consegui abrir este vídeo. Tente outro, gravado pela câmera do celular.";
+    const m = e && e.message;
+    an.msg = m==="analisador" ? "Não consegui baixar o analisador. Na primeira vez ele precisa de internet."
+           : m==="formato" ? "Este celular não conseguiu abrir este vídeo. Tente outro, gravado pela câmera do celular."
+           : m==="detector" ? "O analisador não funcionou neste aparelho. Feche o app, abra de novo e tente outra vez."
+           : "Não consegui ler este vídeo até o fim. Tente outra vez ou escolha um vídeo mais curto.";
+    const c = e && e.causa;
+    an.detalhe = "Erro: "+String(m||"desconhecido")+(c && c.message ? " ("+String(c.message).slice(0,120)+")" : "");
   }
   desenharAnalise();
 }
@@ -2214,7 +2282,7 @@ function vTreinar(){
         ${aberta ? `<div class="sep"></div>` + (r.items.length
           ? r.items.map(it=>`<div class="between" style="padding:${comV?"2px":"4px"} 0;gap:8px">
               <span class="ellip grow">${esc(exById(it.exId).name)}</span>
-              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}</div>`).join("")
+              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}${botaoAnalisarCurto(it.exId,exById(it.exId).name)}</div>`).join("")
           : `<p class="muted" style="font-size:13px">Dia sem exercícios ainda.</p>`) +
           `<div class="row" style="margin-top:10px;gap:6px">
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="-1" ${idx===0?"disabled":""} aria-label="Antes na sequência">↑</button>
@@ -2503,7 +2571,7 @@ function vEdit(){
       <div class="between"><div class="grow"><h3 class="ellip">${esc(ex.name)}</h3>
         <p class="muted" style="font-size:12.5px">${esc(ex.muscle)}</p></div>
         <div class="row" style="gap:4px">
-          ${botaoVideoCurto(it.exId,ex.name,false)}
+          ${botaoVideoCurto(it.exId,ex.name,false)}${botaoAnalisarCurto(it.exId,ex.name)}
           <button class="btn sm" data-act="moveEx" data-i="${i}" data-d="-1" ${i===0?"disabled":""} aria-label="Subir">↑</button>
           <button class="btn sm" data-act="moveEx" data-i="${i}" data-d="1" ${i===r.items.length-1?"disabled":""} aria-label="Descer">↓</button>
           <button class="btn sm danger" data-act="rmItem" data-i="${i}">×</button>
@@ -3065,11 +3133,11 @@ function renderPicker(){
         ${(!q && !picker.muscle && recentesIds(6).length) ? `
           <p class="muted" style="font-size:12.5px;margin-top:14px">Usados recentemente</p>
           <div>${recentesIds(6).map(id=>exById(id)).map(e=>`<div class="pick" data-act="choose" data-id="${e.id}">
-              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span>${botaoVideoCurto(e.id,e.name,true)}</div>`).join("")}</div>
+              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span>${botaoVideoCurto(e.id,e.name,true)}${botaoAnalisarCurto(e.id,e.name)}</div>`).join("")}</div>
           <p class="muted" style="font-size:12.5px;margin-top:16px">Todos os exercícios</p>` : ""}
         <div style="margin-top:10px">
           ${list.map(e=>`<div class="pick" data-act="choose" data-id="${e.id}" role="button" tabindex="0">
-              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span>${botaoVideoCurto(e.id,e.name,true)}</div>`).join("")
+              <span class="grow ellip">${esc(e.name)}</span><span class="tag mus">${esc(e.muscle)}</span>${botaoVideoCurto(e.id,e.name,true)}${botaoAnalisarCurto(e.id,e.name)}</div>`).join("")
             || `<div class="empty">Nada encontrado.</div>`}
         </div>
         ${picker.q ? `<button class="btn wide stack" data-act="newEx">Criar “${esc(picker.q)}” como exercício novo</button>` : ""}

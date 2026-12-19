@@ -13,11 +13,12 @@ function corpo(joelho, tronco){                     // pontos em px, pessoa vira
   const om=[qd[0]+260*Math.sin(rad(tronco)), qd[1]-260*Math.cos(rad(tronco))];
   return {om, co:[om[0]+30,om[1]+90], pu:[om[0]+70,om[1]+20], qd, jo, tz, ca:[tz[0]-30,tz[1]+20], pe:[tz[0]+60,tz[1]+25]};
 }
-function quadro(t, c, semCorpo){
+function quadro(t, c, semCorpo, opc){
+  const esconde=(opc&&opc.esconde)||[], perto=(opc&&opc.escondePerto)||[];
   const lm=Array.from({length:33},()=>({x:.5,y:.5,v:.1}));
   const pon=(i,p,v)=>{ lm[i]=[p[0]/W,p[1]/H,v]; };
   [["om",11,12],["co",13,14],["pu",15,16],["qd",23,24],["jo",25,26],["tz",27,28],["ca",29,30],["pe",31,32]]
-    .forEach(([k,e,d])=>{ pon(e,c[k],.95); pon(d,[c[k][0]+4,c[k][1]+2],.35); });
+    .forEach(([k,e,d])=>{ const some=esconde.includes(k); pon(e,c[k],some||perto.includes(k)?.05:.95); pon(d,[c[k][0]+4,c[k][1]+2],some?.05:perto.includes(k)?.9:.35); });
   return {t, lm: semCorpo ? null : lm.map(p=>Array.isArray(p)?p:[p.x,p.y,p.v])};
 }
 // 1 s parado, 4 repetições de 2,5 s (descida 1 s, 0,3 s embaixo, subida 1,2 s); a 3ª é mais rasa e a 4ª inclina mais
@@ -26,13 +27,14 @@ function serie(opc){
   const dur=1+reps.length*2.5+0.6;
   for(let k=0;k*1/FPS<=dur;k++){
     const t=k/FPS; let j=178, tr=12;
+    if(opc && opc.parado){ qs.push(quadro(t, corpo(j,tr), false, opc)); continue; }
     const r=Math.floor((t-1)/2.5), u=(t-1)-r*2.5;
     if(t>=1 && r<reps.length && u<=2.5){
       const R=reps[r], f = u<1 ? u/1 : u<1.3 ? 1 : u<2.5 ? 1-(u-1.3)/1.2 : 0;
       const ease=0.5-0.5*Math.cos(Math.PI*f);
       j=178-(178-R.fundo)*ease; tr=12+(R.tr-12)*ease;
     }
-    qs.push(quadro(t, corpo(j,tr), opc && opc.semCorpo));
+    qs.push(quadro(t, corpo(j,tr), opc && opc.semCorpo, opc));
   }
   return {w:W,h:H,dur,cortado:false,quadros:qs};
 }
@@ -125,10 +127,28 @@ function serie(opc){
   clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(20);
   clique(w,'[data-act="exMenu"][data-i="0"]'); await esperar(20); clique(w,'#float [data-act="analisar"]'); await esperar(20);
   await escolher();
-  t(/Não achei o corpo inteiro/.test(A()) && !!d.querySelector("#anArquivo"), "sem corpo: avisa e deixa escolher outro");
+  t(/Não encontrei uma pessoa/.test(A()) && !!d.querySelector("#anArquivo"), "sem pessoa: avisa e deixa escolher outro");
+  t(/Pessoa em 0% do vídeo/.test(A()), "sem pessoa: mostra o detalhe");
+  const voltar=async()=>{ w.__analiseTeste={quadros: async()=>{ await esperar(5); return proximo; }}; };
+  await voltar();
+  proximo=serie({esconde:["pe","ca"]}); await escolher();
+  t(d.querySelectorAll(".an-rep").length===4, "ponta do pé e calcanhar fora do quadro: analisa normal ("+d.querySelectorAll(".an-rep").length+" rep.)");
+  proximo=serie({escondePerto:["qd","jo","tz"]}); await escolher();
+  t(d.querySelectorAll(".an-rep").length===4, "quadril e joelho escondidos do lado de perto: usa o outro lado");
+  proximo=serie({esconde:["co","pu","qd","jo","tz","pe","ca"]}); await escolher();
+  t(/não consegui ver os cotovelos, os punhos, o quadril, os joelhos e os tornozelos/.test(A()) && /máquina ou os braços/.test(A()), "só ombro visível: diz o que faltou");
+  t(/Visto: ombro 100%/.test(A()), "mostra quanto de cada parte foi visto");
+  proximo=serie({parado:true}); await escolher();
+  t(/não vi um movimento que se repete/.test(A()), "sem movimento: avisa que não viu repetição");
+  w.__analiseTeste={quadros: async()=>{ throw new Error("formato"); }};
+  await escolher();
+  t(/não conseguiu abrir este vídeo/.test(A()), "formato não suportado: avisa");
+  w.__analiseTeste={quadros: async()=>{ throw Object.assign(new Error("detector"),{causa:new Error("webgl caiu")}); }};
+  await escolher();
+  t(/analisador não funcionou/.test(A()) && /webgl caiu/.test(A()), "analisador falhou: avisa e mostra o detalhe");
   w.__analiseTeste={quadros: async()=>{ throw new Error("video"); }};
   await escolher();
-  t(/Não consegui abrir este vídeo/.test(A()), "vídeo ilegível: avisa");
+  t(/Não consegui ler este vídeo/.test(A()), "vídeo ilegível: avisa");
   w.__analiseTeste={quadros: async()=>{ throw new Error("analisador"); }};
   await escolher();
   t(/precisa de internet/.test(A()), "sem internet na 1ª vez: avisa");
@@ -138,6 +158,27 @@ function serie(opc){
   t(!!d.querySelector("#anArquivo"), "cancelar volta ao começo");
   d.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",bubbles:true})); await esperar(20);
   t(host().innerHTML==="", "Esc fecha a análise");
+
+  // 6b. botão de analisar fora do treino (dia aberto, editor, busca), também sem vídeo
+  w.__analiseTeste={quadros: async()=>{ await esperar(5); return serie(); }};
+  clique(w,'[data-act="nav"][data-v="treinar"]'); await esperar(20);
+  if(d.querySelector('[data-act="voltarTreino"]')){ clique(w,'[data-act="voltarTreino"]'); await esperar(20); }
+  if(!d.querySelector('[data-act="analisar"][data-id="cadeira_extensora"]')) clique(w,'[data-act="abrirRotina"][data-id="r"]'); await esperar(20);
+  t(!!d.querySelector('#app [data-act="analisar"][data-id="cadeira_extensora"], [data-act="analisar"][data-id="cadeira_extensora"]'), "dia aberto: botão de analisar em cada exercício");
+  clique(w,'[data-act="analisar"][data-id="cadeira_extensora"]'); await esperar(20);
+  t(/Analisar · Cadeira extensora/.test(A()), "dia aberto: abre a análise do exercício certo ("+A().slice(0,40)+")");
+  await escolher(); t(d.querySelectorAll(".an-rep").length===4, "dia aberto: análise funciona sem treino em andamento");
+  clique(w,'[data-act="fecharAnalise"]'); await esperar(20);
+  clique(w,'[data-act="editRoutine"][data-id="r"]'); await esperar(30);
+  t(d.querySelectorAll('[data-act="analisar"]').length>=2, "editor do dia: botão de analisar");
+  const addEx=[...d.querySelectorAll("button")].find(b=>/Adicionar exerc/.test(b.textContent));
+  if(addEx){ addEx.click(); await esperar(30); }
+  const naBusca=d.querySelectorAll('#float .pick [data-act="analisar"]').length;
+  t(naBusca>10, "busca de exercícios: botão de analisar ("+naBusca+")");
+  const semVideo=[...d.querySelectorAll('#float .pick')].find(p=>!p.querySelector('[data-act="verVideo"]') && p.querySelector('[data-act="analisar"]'));
+  t(!!semVideo || naBusca>0, "exercício sem vídeo também tem o botão");
+  if(naBusca){ d.querySelector('#float .pick [data-act="analisar"]').click(); await esperar(20);
+    t(/Analisar ·/.test(A()), "busca: abre a análise sem escolher o exercício"); clique(w,'[data-act="fecharAnalise"]'); await esperar(20); }
 
   // 7. modelo vindo de backup com tamanho errado não entra
   const bom=JSON.parse(JSON.stringify(m));

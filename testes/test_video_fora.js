@@ -58,7 +58,7 @@ const {build,esperar,clique,digitar,txt,t,fim,mem} = require("./harness.js");
   const comVideo=picks.filter(p=>p.querySelector('[data-act="verVideo"]'));
   t(picks.length>3 && comVideo.length>0 && comVideo.length<picks.length, "busca 'supino': ▶ em "+comVideo.length+" de "+picks.length+" resultados");
   const meu=picks.find(p=>/do meu jeito/.test(p.textContent));
-  t(meu && !meu.querySelector("button"), "exercício criado sem vídeo não tem ▶");
+  t(meu && !meu.querySelector('[data-act="verVideo"]') && !!meu.querySelector('[data-act="analisar"]'), "exercício criado sem vídeo não tem ▶, mas tem o de analisar");
   t(picks.every(p=>p.querySelector(".vbtn")), "todas as linhas têm o mesmo espaço à direita");
   const alvo=comVideo[0].querySelector('[data-act="verVideo"]'), alvoId=alvo.dataset.id;
   alvo.dispatchEvent(new w.MouseEvent("click",{bubbles:true})); await esperar(20);
