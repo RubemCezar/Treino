@@ -4,14 +4,14 @@ const {build,esperar,clique,txt,t,fim,mem} = require("./harness.js");
 // filmado de lado; tudo o que vem depois (repetições, medidas, alertas, modelo, tela) é o código do app.
 const W=720, H=1280, FPS=15;
 const rad=g=>g*Math.PI/180;
-function corpo(joelho, tronco){                     // pontos em px, pessoa virada para a direita
-  const tz=[360,1150], s=rad((180-joelho)*0.45);
+function corpo(joelho, tronco, canela, calc){        // pontos em px, pessoa virada para a direita
+  const tz=[360,1150], s=rad((180-joelho)*(canela==null?0.45:canela));
   const jo=[tz[0]+200*Math.sin(s), tz[1]-200*Math.cos(s)];
   const ux=(tz[0]-jo[0])/200, uy=(tz[1]-jo[1])/200, a=rad(joelho);  // joelho→tornozelo, gira para achar joelho→quadril
   let qd=[jo[0]+210*(ux*Math.cos(a)-uy*Math.sin(a)), jo[1]+210*(ux*Math.sin(a)+uy*Math.cos(a))];
   if(qd[0]>jo[0]) qd=[jo[0]+210*(ux*Math.cos(-a)-uy*Math.sin(-a)), jo[1]+210*(ux*Math.sin(-a)+uy*Math.cos(-a))];
   const om=[qd[0]+260*Math.sin(rad(tronco)), qd[1]-260*Math.cos(rad(tronco))];
-  return {om, co:[om[0]+30,om[1]+90], pu:[om[0]+70,om[1]+20], qd, jo, tz, ca:[tz[0]-30,tz[1]+20], pe:[tz[0]+60,tz[1]+25]};
+  return {om, co:[om[0]+30,om[1]+90], pu:[om[0]+70,om[1]+20], qd, jo, tz, ca:[tz[0]-30,tz[1]+20-(calc||0)], pe:[tz[0]+60,tz[1]+25]};
 }
 function quadro(t, c, semCorpo, opc){
   const esconde=(opc&&opc.esconde)||[], perto=(opc&&opc.escondePerto)||[];
@@ -26,18 +26,18 @@ function quadro(t, c, semCorpo, opc){
 }
 // 1 s parado, 4 repetições de 2,5 s (descida 1 s, 0,3 s embaixo, subida 1,2 s); a 3ª é mais rasa e a 4ª inclina mais
 function serie(opc){
-  const reps=[{fundo:90,tr:30},{fundo:88,tr:31},{fundo:125,tr:30},{fundo:90,tr:46}], qs=[];
+  const reps=[{fundo:90,tr:30},{fundo:88,tr:31},{fundo:125,tr:30},{fundo:90,tr:46}].map(r=>opc&&opc.fundo?Object.assign({},r,{fundo:opc.fundo}):r), qs=[];
   const dur=1+reps.length*2.5+0.6;
   for(let k=0;k*1/FPS<=dur;k++){
-    const t=k/FPS; let j=178, tr=12;
+    const t=k/FPS, topo=(opc&&opc.topo)||178; let j=topo, tr=12, ease=0;
     if(opc && opc.parado){ qs.push(quadro(t, corpo(j,tr), false, opc)); continue; }
     const r=Math.floor((t-1)/2.5), u=(t-1)-r*2.5;
     if(t>=1 && r<reps.length && u<=2.5){
       const R=reps[r], f = u<1 ? u/1 : u<1.3 ? 1 : u<2.5 ? 1-(u-1.3)/1.2 : 0;
-      const ease=0.5-0.5*Math.cos(Math.PI*f);
-      j=178-(178-R.fundo)*ease; tr=12+(R.tr-12)*ease;
+      ease=0.5-0.5*Math.cos(Math.PI*f);
+      j=topo-(topo-R.fundo)*ease; tr=12+(R.tr-12)*ease;
     }
-    qs.push(quadro(t, corpo(j,tr), opc && opc.semCorpo, opc));
+    qs.push(quadro(t, corpo(j,tr,opc&&opc.canela,opc&&opc.calcanhar?35*ease:0), opc && opc.semCorpo, opc));
   }
   let fimT=dur;
   if(opc && opc.levanta){          // depois da série, 2 s de um movimento bem maior (sair da máquina, pegar algo no chão)
@@ -86,7 +86,11 @@ function serie(opc){
   t(Math.abs(amp(linhas[0])-88)<=8, "amplitude da 1ª perto de 88° ("+amp(linhas[0])+")");
   t(/amplitude \d+° menor/.test(linhas[2]), "3ª (mais rasa) avisa amplitude menor: "+linhas[2]);
   t(/tronco \d+° mais inclinado/.test(linhas[3]), "4ª avisa tronco mais inclinado: "+linhas[3]);
-  t(/melhor deste vídeo|dentro do padrão/.test(linhas[0]) && /melhor deste vídeo|dentro do padrão/.test(linhas[1]), "1ª e 2ª sem alerta");
+  t(!/menor|mais inclinado|mais lenta|mais rápida/.test(linhas[0]+linhas[1]), "1ª e 2ª sem alerta de comparação");
+  t(/joelho passou da ponta do pé/.test(linhas[0]) && /Confiro também: joelho além da ponta do pé, calcanhar no chão, chegar à paralela/.test(A()),
+    "agachamento: avisa joelho além da ponta do pé e diz o que confere ("+linhas[0]+")");
+  t(!/calcanhar saiu/.test(A()), "calcanhar parado: sem aviso de calcanhar");
+  t(/não chegou à paralela/.test(linhas[2]), "3ª (rasa) não chegou à paralela ("+linhas[2]+")");
   const seg=(l,k)=>+((l.match(new RegExp(k+" (\\d+,\\d) s"))||[,"0"])[1].replace(",","."));
   t(seg(linhas[0],"ida")>=0.6 && seg(linhas[0],"ida")<=1.1 && seg(linhas[0],"volta")>=0.7 && seg(linhas[0],"volta")<=1.3, "tempo de ida e volta: "+linhas[0]);
   t(!!d.querySelector("#anVideo") && !!d.querySelector("#anCanvas"), "vídeo com o desenho por cima");
@@ -153,6 +157,11 @@ function serie(opc){
   t(pd[12] && pe[12] && Math.sign(pd[12][0][0])===Math.sign(pe[12][0][0]) && Math.abs(pd[12][4][0]-pe[12][4][0])<0.15,
     "virado para a esquerda e sem os pés: o modelo sai igual ao de quem está virado para a direita ("+(pd[12]&&pd[12][4][0])+" / "+(pe[12]&&pe[12][4][0])+")");
   clique(w,'[data-act="anApagarModelo"]'); await esperar(20);
+  proximo=serie({fundo:60, canela:0.25}); await escolher();   // coxa paralela ao chão embaixo
+  t(d.querySelectorAll(".an-rep").length===4 && !/não chegou à paralela/.test(A()), "agachamento fundo: sem aviso de paralela ("+d.querySelectorAll(".an-rep").length+" rep.)");
+  proximo=serie({canela:0.15, calcanhar:true}); await escolher();
+  { const ls=[...host().querySelectorAll(".an-rep")].map(x=>x.textContent.replace(/\s+/g," "));
+    t(!/joelho passou/.test(ls.join("|")) && /calcanhar saiu do chão/.test(ls[0]), "canela em pé: sem aviso de joelho; calcanhar subindo: avisa ("+ls[0]+")"); }
   proximo=serie({escondePerto:["qd","jo","tz"]}); await escolher();
   t(d.querySelectorAll(".an-rep").length===4, "quadril e joelho escondidos do lado de perto: usa o outro lado");
   proximo=serie({esconde:["co","pu","qd","jo","tz","pe","ca"]}); await escolher();
@@ -191,6 +200,10 @@ function serie(opc){
   clique(w,'[data-act="analisar"][data-id="cadeira_extensora"]'); await esperar(20);
   t(/Analisar · Cadeira extensora/.test(A()), "dia aberto: abre a análise do exercício certo ("+A().slice(0,40)+")");
   await escolher(); t(d.querySelectorAll(".an-rep").length===4, "dia aberto: análise funciona sem treino em andamento");
+  t(/Confiro também: perna estendida toda/.test(A()) && !/não estendeu a perna/.test(A()), "cadeira extensora: estendeu tudo, sem aviso");
+  w.__analiseTeste={quadros: async()=>{ await esperar(5); return serie({topo:150}); }};
+  await escolher(); t(/não estendeu a perna toda \(chegou a 1[45]\d°\)/.test(A()), "cadeira extensora: avisa quando não estende ("+(A().match(/não estendeu[^)]*\)/)||[""])[0]+")");
+  w.__analiseTeste={quadros: async()=>{ await esperar(5); return serie(); }};
   clique(w,'[data-act="fecharAnalise"]'); await esperar(20);
   clique(w,'[data-act="editRoutine"][data-id="r"]'); await esperar(30);
   t(d.querySelectorAll('[data-act="analisar"]').length>=2, "editor do dia: botão de analisar");
@@ -201,7 +214,9 @@ function serie(opc){
   const semVideo=[...d.querySelectorAll('#float .pick')].find(p=>!p.querySelector('[data-act="verVideo"]') && p.querySelector('[data-act="analisar"]'));
   t(!!semVideo || naBusca>0, "exercício sem vídeo também tem o botão");
   if(naBusca){ d.querySelector('#float .pick [data-act="analisar"]').click(); await esperar(20);
-    t(/Analisar ·/.test(A()), "busca: abre a análise sem escolher o exercício"); clique(w,'[data-act="fecharAnalise"]'); await esperar(20); }
+    t(/Analisar ·/.test(A()), "busca: abre a análise sem escolher o exercício");
+    if(/Supino/.test(A())){ await escolher(); t(/ainda não tem avisos próprios/.test(A()), "exercício sem regras: diz que só compara"); } else t(true,"");
+    clique(w,'[data-act="fecharAnalise"]'); await esperar(20); }
 
   // 7. modelo vindo de backup com tamanho errado não entra
   const bom=JSON.parse(JSON.stringify(m));

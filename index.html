@@ -1915,6 +1915,81 @@ function anAlertas(r, ref, i){
   return al;
 }
 
+/* ----- avisos próprios de cada exercício (pedido do Rubem, 19/dez) -----
+   Regras fixas, que valem em qualquer repetição (também na melhor), além da comparação.
+   Cada regra devolve o texto do aviso ou null; sem o ponto necessário no quadro, não avisa. */
+function anTrechoVal(s, r, ini, fim){       // maior e menor valor do sinal na repetição (ou num pedaço dela)
+  if(!s) return null; let mx=null, mn=null;
+  for(let i=Math.max(0,ini??r.partida); i<=Math.min(s.length-1, fim??r.chegada); i++){ const x=s[i]; if(x==null) continue;
+    if(mx==null || x>mx) mx=x; if(mn==null || x<mn) mn=x; }
+  return mx==null ? null : {mx, mn, var:mx-mn};
+}
+function anCoxa(d, r){                       // tamanho da coxa na repetição (régua para as distâncias)
+  const v=[]; for(let i=r.partida;i<=r.chegada;i++){ const p=d.pts[i]; if(p && p[3] && p[4]) v.push(Math.hypot(p[3][0]-p[4][0], p[3][1]-p[4][1])); }
+  v.sort((a,b)=>a-b); return v.length ? v[Math.floor(v.length/2)] : null;
+}
+const anPerto = (r, raio) => [Math.max(r.partida, r.virada-raio), Math.min(r.chegada, r.virada+raio)];
+const AN_REGRA = {
+  joelhoPe: () => ({nome:"joelho além da ponta do pé", f:(d,r) => {
+    const T=anCoxa(d,r); if(!T) return null; const [a,b]=anPerto(r,3); let m=null;
+    for(let i=a;i<=b;i++){ const p=d.pts[i]; if(p && p[4] && p[7]){ const x=(p[4][0]-p[7][0])*d.frente/T; if(m==null || x>m) m=x; } }
+    return m!=null && m>0.12 ? "joelho passou da ponta do pé" : null; }}),
+  calcanhar: () => ({nome:"calcanhar no chão", f:(d,r) => {
+    const T=anCoxa(d,r); if(!T) return null; let base=null, m=0;
+    for(let i=r.partida;i<=r.chegada;i++){ const p=d.pts[i]; if(!(p && p[6] && p[7])) continue;
+      if(!base){ base=[p[6][1], p[7][1]]; continue; }
+      const sobe=(base[0]-p[6][1])/T, ponta=(base[1]-p[7][1])/T;      // y cresce para baixo
+      if(sobe-Math.max(0,ponta) > m) m=sobe-Math.max(0,ponta); }
+    return m>0.08 ? "calcanhar saiu do chão" : null; }}),
+  paralela: () => ({nome:"chegar à paralela", f:(d,r) => {
+    const T=anCoxa(d,r); if(!T) return null; const [a,b]=anPerto(r,2); let m=null;
+    for(let i=a;i<=b;i++){ const p=d.pts[i]; if(p && p[3] && p[4]){ const x=(p[4][1]-p[3][1])/T; if(m==null || x<m) m=x; } }
+    return m!=null && m>0.1 ? "não chegou à paralela (quadril acima do joelho)" : null; }}),
+  joelhoTravado: () => ({nome:"joelho sem travar em cima", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
+    return v && v.mx>172 ? "esticou o joelho até travar" : null; }}),
+  extJoelho: () => ({nome:"perna estendida toda", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
+    return v && v.mx<160 ? "não estendeu a perna toda (chegou a "+graus(v.mx)+")" : null; }}),
+  extCotovelo: (lim, onde) => ({nome:"braço estendido "+onde, f:(d,r) => { const v=anTrechoVal(d.sinais.cotovelo, r);
+    return v && v.mx<lim ? "não estendeu o braço "+onde+" (chegou a "+graus(v.mx)+")" : null; }}),
+  cotoveloParado: () => ({nome:"cotovelo parado", f:(d,r) => { const v=anTrechoVal(d.sinais.ombro, r);
+    return v && v.var>25 ? "cotovelo saiu do lugar (o braço mexeu "+graus(v.var)+")" : null; }}),
+  balanco: lim => ({nome:"tronco firme", f:(d,r) => { const v=anTrechoVal(d.sinais.tronco, r);
+    return v && v.var>lim ? "tronco balançou "+graus(v.var) : null; }}),
+  joelhoStiff: () => ({nome:"joelho quase reto", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
+    return v && v.mn<135 ? "dobrou demais o joelho (chegou a "+graus(v.mn)+")" : null; }}),
+  extQuadril: () => ({nome:"quadril estendido em cima", f:(d,r) => { const v=anTrechoVal(d.sinais.quadril, r);
+    return v && v.mx<160 ? "não estendeu o quadril em cima (chegou a "+graus(v.mx)+")" : null; }}),
+  linhaCorpo: () => ({nome:"corpo em linha", f:(d,r) => { let m=null;
+    for(let i=r.partida;i<=r.chegada;i++){ const p=d.pts[i]; if(p && p[0] && p[3] && p[5]){ const a=anAngulo(p[0],p[3],p[5]); if(a!=null && (m==null || a<m)) m=a; } }
+    return m!=null && m<155 ? "quadril saiu da linha do corpo" : null; }})
+};
+// grupo pelo nome do exercício (vale também para os criados pela pessoa com nome parecido)
+const AN_GRUPOS = [
+  [n => n.startsWith("agachamento"), () => [AN_REGRA.joelhoPe(), AN_REGRA.calcanhar(), AN_REGRA.paralela()]],
+  [n => n.startsWith("leg_press"), () => [AN_REGRA.joelhoTravado()]],
+  [n => n.startsWith("cadeira_extensora"), () => [AN_REGRA.extJoelho()]],
+  [n => n.startsWith("rosca") && !n.startsWith("rosca_de_punho") && n!=="rosca_21",
+     () => [AN_REGRA.cotoveloParado(), AN_REGRA.balanco(12), AN_REGRA.extCotovelo(150,"embaixo")]],
+  [n => n.startsWith("triceps_na_polia") || n==="triceps_unilateral_na_polia",
+     () => [AN_REGRA.extCotovelo(160,"todo"), AN_REGRA.cotoveloParado(), AN_REGRA.balanco(12)]],
+  [n => n.startsWith("triceps"), () => [AN_REGRA.extCotovelo(160,"todo"), AN_REGRA.cotoveloParado()]],
+  [n => n.startsWith("desenvolvimento"), () => [AN_REGRA.extCotovelo(155,"em cima"), AN_REGRA.balanco(12)]],
+  [n => n.startsWith("remada") && n!=="remada_alta" && n!=="remada_invertida_na_barra", () => [AN_REGRA.balanco(15)]],
+  [n => n.startsWith("puxada") || n.startsWith("pulldown"), () => [AN_REGRA.balanco(15)]],
+  [n => /^(stiff|levantamento_terra_romeno|bom_dia)/.test(n), () => [AN_REGRA.joelhoStiff()]],
+  [n => /^(elevacao_pelvica|ponte_de_gluteo)/.test(n), () => [AN_REGRA.extQuadril()]],
+  [n => n.startsWith("flexao_de_braco") || n==="flexao_diamante", () => [AN_REGRA.linhaCorpo()]]
+];
+function anRegrasDe(exId){
+  const n=slug(exById(exId).name||""), g=AN_GRUPOS.find(([casa]) => casa(n));
+  return g ? g[1]() : [];
+}
+function anAvisos(an, r){
+  const out=[];
+  anRegrasDe(an.exId).forEach(g => { try{ const x=g.f(an.dados, r); if(x) out.push(x); }catch(e){} });
+  return out;
+}
+
 /* ----- tela ----- */
 function abrirAnalise(exId){
   if(!exId) return;
@@ -2049,18 +2124,22 @@ function resultadoAnalise(an){
     ? `<p class="muted" style="font-size:12.5px;margin-top:4px">Comparando com o seu modelo (${linhaModelo(ref)}).</p>`
     : `<p class="muted" style="font-size:12.5px;margin-top:4px">Comparando com a melhor repetição deste vídeo (a ${ref.i+1}ª).${mod && mod.junta!==an.junta ? ` O modelo salvo foi medido pelo ${AN_JUNTAS[mod.junta].toLowerCase()}.` : ""}</p>`;
   const linhas = reps.map((r,i) => {
-    const al=anAlertas(r, ref, i), melhor = ref && ref.tipo==="melhor" && ref.i===i;
+    const al=anAvisos(an, r).concat(anAlertas(r, ref, i)), melhor = ref && ref.tipo==="melhor" && ref.i===i;
     return `<div class="an-rep">
       <button class="an-rep-ir" data-act="anRep" data-i="${i}" aria-label="Ver a ${i+1}ª repetição">
         <span class="an-rep-n tnum">${i+1}ª</span>
         <span class="grow">
           <span class="tnum" style="display:block;font-size:14px">${graus(r.amp)} de amplitude · virada em ${graus(r.angVirada)}${r.tronco!=null?` · tronco até ${graus(r.tronco)}`:""}</span>
           <span class="muted tnum" style="display:block;font-size:12.5px">ida ${segs(r.ida)}${r.pausa>=0.3?` · pausa ${segs(r.pausa)}`:""} · volta ${segs(r.volta)}</span>
-          <span class="an-rep-al ${al.length?"atencao":""}" style="display:block;font-size:12.5px">${melhor ? "melhor deste vídeo" : al.length ? esc(al.join(" · ")) : "dentro do padrão"}</span>
+          <span class="an-rep-al ${al.length?"atencao":""}" style="display:block;font-size:12.5px">${esc([melhor ? "melhor deste vídeo" : "", ...al].filter(Boolean).join(" · ") || "dentro do padrão")}</span>
         </span></button>
       <button class="btn ghost sm" data-act="anSalvarModelo" data-i="${i}">Usar como modelo</button></div>`;
   }).join("");
-  return `${topo}${comparacao}${chipsJunta}${chipsFant}
+  const regras=anRegrasDe(an.exId);
+  const linhaRegras = !reps.length ? "" : regras.length
+    ? `<p class="muted" style="font-size:12.5px;margin-top:4px">Confiro também: ${esc(regras.map(g=>g.nome).join(", "))}.</p>`
+    : `<p class="muted" style="font-size:12.5px;margin-top:4px">Este exercício ainda não tem avisos próprios: só comparo as repetições entre si.</p>`;
+  return `${topo}${comparacao}${linhaRegras}${chipsJunta}${chipsFant}
     <div class="an-reps">${linhas}</div>
     ${d.cortado ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Analisei só o primeiro minuto do vídeo.</p>` : ""}
     <p class="muted" style="font-size:12.5px;margin-top:10px">As medidas são aproximadas: valem para comparar uma repetição com outra, filmadas do mesmo jeito. Pegada, respiração e o que não aparece de lado ficam de fora.</p>
