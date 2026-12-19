@@ -1084,7 +1084,7 @@ function botaoVideoCurto(exId, nome, reservar){
 
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
    e também depois de restaurar um backup antigo. */
-const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas", puxada_pegada_neutra:"puxada_fechada", remada_baixa_na_polia_pegada_aberta:"remada_baixa_na_polia_aberta", remada_baixa_na_polia_pegada_fechada:"remada_baixa_na_polia_fechada"};
+const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas", puxada_pegada_neutra:"puxada_fechada"};
 function migrar(){
   if(!Array.isArray(S.cardio)) S.cardio=[];
   if(!Array.isArray(S.medidas)) S.medidas=[];
