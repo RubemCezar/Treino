@@ -710,6 +710,7 @@ async function flush(){
   const v = JSON.stringify(S);
   try { await store.set(KEY, v); } catch(e){ console.error("Não foi possível salvar", e); }
   if(storageMode!=="navegador") mirror(v);   // segunda cópia, quando o navegador permitir
+  try{ ponteLista(); }catch(e){}              // atualiza o relógio (só age dentro do app Treino)
 }
 /* pede ao navegador para não descartar os dados por falta de uso */
 (async function persistir(){
@@ -4492,10 +4493,73 @@ async function wake(on){
 }
 document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible" && S.active) wake(true); });
 
+/* ---------- ponte com o app Treino (casca Android) e o relógio ----------
+   Só existe quando o site roda dentro do app Treino (WebView). No Chrome/PWA, window.TreinoPonte
+   não existe: PONTE é null e nada abaixo faz nada.
+   - pagina -> casca: {t:"pronto"} · {t:"confirmar",uuids} · {t:"exercicios",ativo,treino,lista}
+   - casca -> pagina: {t:"series",itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
+   Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
+   botão ✓. NÃO inicia o descanso da página: quem conta e vibra é o relógio.
+   Sem treino em andamento, ou exercício fora dele, a série fica na fila da casca (não é confirmada). */
+const PONTE = (typeof window.TreinoPonte==="object" && window.TreinoPonte && typeof window.TreinoPonte.postMessage==="function") ? window.TreinoPonte : null;
+let ponteUltima = "";
+function ponteEnviar(o){ try{ PONTE.postMessage(JSON.stringify(o)); }catch(e){} }
+function ponteLista(){
+  if(!PONTE) return;
+  const a = S.active;
+  const lista = a ? a.entries.filter(en => !en.skipped || en.sets.some(s=>s.done)).map(en => ({
+    id: en.exId, nome: exById(en.exId).name, descansoSeg: en.rest||0,
+    feitas: en.sets.filter(s=>s.done && valida(s)).length,
+    total: en.sets.filter(valida).length })) : [];
+  const msg = {t:"exercicios", ativo: !!a && lista.length>0, treino: a ? String(a.name||"") : "", lista};
+  const txt = JSON.stringify(msg);
+  if(txt===ponteUltima) return;
+  ponteUltima = txt; ponteEnviar(msg);
+}
+function ponteAplicar(it){
+  const vistos = Array.isArray(S.meta && S.meta.serieRelogio) ? S.meta.serieRelogio : [];
+  if(vistos.includes(it.uuid)) return "dup";
+  // 2 min de folga: os relógios do celular e do Watch podem diferir alguns segundos
+  if(!S.active || !(it.timestamp >= (S.active.start||0) - 120000)) return "fila";
+  const i = S.active.entries.findIndex(en => en.exId===it.exId);
+  if(i<0) return "fila";
+  const en = S.active.entries[i];
+  let st = en.sets.find(s => !s.done && valida(s));
+  if(!st){
+    if(en.sets.length>=20) return "fila";
+    st = {w:"",r:"",done:false,sug:null}; en.sets.push(st); ajustarPlanoSeries(en, 1);
+  }
+  st.w = fmt(num(it.cargaKg)); st.r = String(Math.round(num(it.reps)));
+  st.done = true; st.ts = it.timestamp; st.sug = null;
+  ultimoMexido = i; dobrado.delete(i); en.skipped = false;
+  if(mostrarResumo() && en.sets.every(x=>x.done)) resumoEx = i;
+  S.meta = Object.assign({}, S.meta||{}, {serieRelogio: vistos.concat(it.uuid).slice(-300)});
+  return "ok";
+}
+function ponteReceber(itens){
+  if(!Array.isArray(itens) || !itens.length) return;
+  const confirmar = []; let aplicadas = 0;
+  itens.forEach(it => {
+    if(!it || typeof it.uuid!=="string") return;
+    const r = ponteAplicar(it);
+    if(r==="ok"){ aplicadas++; confirmar.push(it.uuid); } else if(r==="dup") confirmar.push(it.uuid);
+  });
+  if(aplicadas){ save(); render(); toast(aplicadas===1 ? "Série do relógio registrada." : aplicadas+" séries do relógio registradas."); }
+  if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
+}
+function ponteIniciar(){
+  if(!PONTE) return;
+  PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data); if(m && m.t==="series") ponteReceber(m.itens); }catch(e){} };
+  ponteEnviar({t:"pronto"});
+  ponteLista();
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible") ponteEnviar({t:"pronto"}); });
+}
+
 load().then(() => {
   const aba = S.meta && S.meta.aba;
   if(["treinar","cardio","historico","progresso","medidas"].includes(aba)) view = aba;
   aplicarTema(); render(); if(S.active) wake(true);
+  ponteIniciar();
 });
 })();
 </script>
