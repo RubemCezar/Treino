@@ -2711,7 +2711,8 @@ function vEdit(){
 }
 
 function backupText(){
-  const meta={lastBackup:Date.now(), lastBackupCount:S.sessions.length};
+  // leva junto as preferências (tema, modo, medidasCfg, ytPremium, marcas de início dos vídeos...)
+  const meta=Object.assign({}, S.meta||{}, {lastBackup:Date.now(), lastBackupCount:S.sessions.length});
   return JSON.stringify({app:"treino",v:1,exportedAt:Date.now(),data:Object.assign({},S,{meta})});
 }
 function importFromText(txt){
@@ -2720,7 +2721,7 @@ function importFromText(txt){
     const d=(j && j.data) ? j.data : j;
     if(!d || !Array.isArray(d.sessions) || !Array.isArray(d.routines)) throw new Error("formato");
     S=Object.assign({custom:[],routines:[],sessions:[],cardio:[],active:null,meta:{lastBackup:0,lastBackupCount:0}}, d);
-    migrar(); flush(); sheetText=null; render();
+    migrar(); aplicarTema(); flush(); sheetText=null; render();
     toast("Backup restaurado: "+S.sessions.length+" treinos.");
     return true;
   }catch(e){ toast("Não reconheci esse conteúdo como um backup do app."); return false; }
