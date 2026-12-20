@@ -1132,6 +1132,11 @@ function migrar(){
   S.cardio.forEach(c => {   // registro antigo/quebrado: sem modalidade vira "Outro", minutos viram número
     if(typeof c.tipo!=="string" || !c.tipo.trim()) c.tipo="Outro";
     c.min = Math.max(0, parseInt(c.min,10) || 0);
+    ["fcMedia","fcMax"].forEach(k => {   // frequência cardíaca (vinda do relógio): só números plausíveis
+      if(!(k in c)) return;
+      const v = parseInt(c[k],10);
+      if(v>=30 && v<=230) c[k]=v; else delete c[k];
+    });
   });
   S.custom = S.custom.filter(c => obj(c) && c.id && typeof c.name==="string");
   // modelos da análise de execução: só números; o que vier quebrado de um backup sai
@@ -1401,6 +1406,7 @@ function resumoCardio(c){
   if(c.km>0) partes.push(fmtKm(c.km)+" km");
   if(c.km>0 && c.min>0) partes.push(ritmo(c));
   if(c.intensidade) partes.push(c.intensidade.toLowerCase());
+  if(c.fcMedia>0) partes.push("♥ "+c.fcMedia+(c.fcMax>0 ? " (máx "+c.fcMax+")" : "")+" bpm");   // do relógio
   return partes.join(" · ");
 }
 function cardioDoMes(ts){
@@ -2737,6 +2743,7 @@ function aplicarTema(){
     (t==="auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
   const m=document.querySelector('meta[name="theme-color"]');
   if(m) m.content = escuro ? "#101318" : "#F4F6F7";
+  try{ ponteTema(escuro ? "#101318" : "#F4F6F7"); }catch(e){}   // faixas das barras do app Treino
 }
 if(window.matchMedia){
   try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", aplicarTema); }catch(e){}
@@ -3994,6 +4001,7 @@ document.addEventListener("click", ev => {
       const reg={id: formCardio.id || uid(), tipo: formCardio.tipo || "Outro", min,
                  km: Math.max(0, num(formCardio.km)), intensidade: formCardio.intensidade||"",
                  nota: (formCardio.nota||"").slice(0,120), t: formCardio.t};
+      if(formCardio.fcMedia>0){ reg.fcMedia=formCardio.fcMedia; if(formCardio.fcMax>0) reg.fcMax=formCardio.fcMax; }   // editar não apaga a FC do relógio
       const i=S.cardio.findIndex(x=>x.id===reg.id);
       if(i>=0) S.cardio[i]=reg; else S.cardio.push(reg);
       formCardio=null; save(); render(); toast(i>=0?"Cardio atualizado.":"Cardio registrado."); break; }
@@ -4496,8 +4504,10 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
 /* ---------- ponte com o app Treino (casca Android) e o relógio ----------
    Só existe quando o site roda dentro do app Treino (WebView). No Chrome/PWA, window.TreinoPonte
    não existe: PONTE é null e nada abaixo faz nada.
-   - pagina -> casca: {t:"pronto"} · {t:"confirmar",uuids} · {t:"exercicios",ativo,treino,lista}
+   - pagina -> casca: {t:"pronto"} · {t:"confirmar",uuids} · {t:"exercicios",ativo,treino,lista} · {t:"tema",cor}
+     (lista: id, nome, descansoSeg, feitas, total + sugCarga/sugReps = sugestão da próxima série, 0 = nenhuma)
    - casca -> pagina: {t:"series",itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
+                      {t:"cardios",itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}  (cardio feito no relógio)
    Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
    botão ✓. NÃO inicia o descanso da página: quem conta e vibra é o relógio.
    Sem treino em andamento, ou exercício fora dele, a série fica na fila da casca (não é confirmada). */
@@ -4507,10 +4517,16 @@ function ponteEnviar(o){ try{ PONTE.postMessage(JSON.stringify(o)); }catch(e){} 
 function ponteLista(){
   if(!PONTE) return;
   const a = S.active;
-  const lista = a ? a.entries.filter(en => !en.skipped || en.sets.some(s=>s.done)).map(en => ({
-    id: en.exId, nome: exById(en.exId).name, descansoSeg: en.rest||0,
-    feitas: en.sets.filter(s=>s.done && valida(s)).length,
-    total: en.sets.filter(valida).length })) : [];
+  const lista = a ? a.entries.filter(en => !en.skipped || en.sets.some(s=>s.done)).map(en => {
+    // sugestão da próxima série em aberto (a mesma que o site mostra de fundo no campo)
+    const prox = en.sets.find(s => !s.done && valida(s));
+    const sg = prox ? (prox.sug || ((prox.w!=="" || prox.r!=="") ? {w:prox.w, r:prox.r} : null)) : null;
+    const sugReps = sg ? Math.round(num(sg.r)) : 0;
+    return { id: en.exId, nome: exById(en.exId).name, descansoSeg: en.rest||0,
+      feitas: en.sets.filter(s=>s.done && valida(s)).length,
+      total: en.sets.filter(valida).length,
+      sugCarga: sugReps>0 ? num(sg.w) : 0, sugReps: sugReps>0 ? sugReps : 0 };
+  }) : [];
   const msg = {t:"exercicios", ativo: !!a && lista.length>0, treino: a ? String(a.name||"") : "", lista};
   const txt = JSON.stringify(msg);
   if(txt===ponteUltima) return;
@@ -4547,11 +4563,44 @@ function ponteReceber(itens){
   if(aplicadas){ save(); render(); toast(aplicadas===1 ? "Série do relógio registrada." : aplicadas+" séries do relógio registradas."); }
   if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
 }
+/* Cardio feito no relógio: vira um registro em "Cardio" (com FC média/máxima). Vale com ou sem treino aberto. */
+function ponteAplicarCardio(it){
+  const vistos = Array.isArray(S.meta && S.meta.cardioRelogio) ? S.meta.cardioRelogio : [];
+  if(vistos.includes(it.uuid)) return "dup";
+  const t = Math.min(+it.timestamp, Date.now());
+  if(!(t>0)) return "dup";   // sem horário válido: não dá para registrar; confirma para sair da fila
+  const reg = {id: uid(), tipo: String(it.tipo||"Outro").trim().slice(0,60) || "Outro",
+               min: Math.max(1, Math.min(600, Math.round(num(it.min)))), km: 0, intensidade: "", nota: "", t};
+  const fm = Math.round(num(it.fcMedia)), fx = Math.round(num(it.fcMax));
+  if(fm>=30 && fm<=230){ reg.fcMedia = fm; if(fx>=fm && fx<=230) reg.fcMax = fx; }
+  S.cardio.push(reg);
+  S.meta = Object.assign({}, S.meta||{}, {cardioRelogio: vistos.concat(it.uuid).slice(-100)});
+  return "ok";
+}
+function ponteReceberCardios(itens){
+  if(!Array.isArray(itens) || !itens.length) return;
+  const confirmar = []; let aplicados = 0;
+  itens.forEach(it => {
+    if(!it || typeof it.uuid!=="string") return;
+    const r = ponteAplicarCardio(it);
+    if(r==="ok"){ aplicados++; confirmar.push(it.uuid); } else if(r==="dup") confirmar.push(it.uuid);
+  });
+  if(aplicados){ save(); render(); toast(aplicados===1 ? "Cardio do relógio registrado." : aplicados+" cardios do relógio registrados."); }
+  if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
+}
+/* Cor de fundo atual (a mesma do theme-color): a casca pinta as faixas das barras do sistema com ela. */
+let ponteCor = "";
+function ponteTema(cor){
+  if(!PONTE || !cor || cor===ponteCor) return;
+  ponteCor = cor; ponteEnviar({t:"tema", cor});
+}
 function ponteIniciar(){
   if(!PONTE) return;
-  PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data); if(m && m.t==="series") ponteReceber(m.itens); }catch(e){} };
+  PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data);
+    if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens); }catch(e){} };
   ponteEnviar({t:"pronto"});
   ponteLista();
+  aplicarTema();   // reenvia a cor de fundo atual à casca
   document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible") ponteEnviar({t:"pronto"}); });
 }
 
