@@ -54,7 +54,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 36 arquivos `test_*.js` (625 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 37 arquivos `test_*.js` (640 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 
@@ -84,3 +84,4 @@ Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
 - Backup (20/12/2026): `backupText()` leva `S.meta` inteiro (tema, modo, `medidasCfg`, `ytPremium`, marcas de início dos vídeos) e `importFromText()` chama `aplicarTema()` ao restaurar. Teste: `testes/test_backup_prefs.js`. 
 - Ponte com o relógio (20/12/2026, publicada a pedido do Rubem): `PONTE` (`window.TreinoPonte`, só existe dentro da casca Android; no Chrome/PWA é `null` e nada age). `flush()` chama `ponteLista()` (manda a lista de exercícios do treino ativo); `ponteReceber()` aplica séries do relógio na próxima série de trabalho em aberto e marca ✓, sem iniciar o descanso da página; uuids já vistos ficam em `S.meta.serieRelogio` (últimos 300); série sem treino ativo, de exercício fora do treino ou anterior ao início fica na fila da casca (não é confirmada). Teste: `testes/test_ponte.js`.
+- Melhorias do relógio (20/12/2026): `ponteLista()` manda também `sugCarga`/`sugReps` (sugestão da próxima série; 0 = nenhuma); `ponteReceberCardios()` registra cardio do relógio (`{t:"cardios"}`) com `fcMedia`/`fcMax` (30–230 bpm, validados também em `migrar()`), uuids em `S.meta.cardioRelogio` (últimos 100); `ponteTema()` manda à casca a cor de fundo do tema. Teste: `testes/test_ponte_melhorias.js`.
