@@ -669,7 +669,6 @@ function vDieta(){
   const aguaDia=S.agua.filter(r=>r.t>=ini && r.t<fim).sort((a,b)=>a.t-b.t);
   const total=aguaDia.reduce((a,r)=>a+r.ml,0), pct=Math.min(100, Math.round(total/cfg.metaAgua*100));
   const refs=S.refeicoes.filter(r=>r.t>=ini && r.t<fim).sort((a,b)=>a.t-b.t);
-  const soma=k=>refs.reduce((a,r)=>a+(typeof r[k]==="number"?r[k]:0),0);
   let h=`<div class="between stack" style="align-items:center">
     <button class="btn sm" data-act="dietaDia" data-v="-1" aria-label="Dia anterior">‹</button>
     <strong>${esc(rotuloDia(dietaOff))}</strong>
@@ -691,8 +690,7 @@ function vDieta(){
       <button class="btn sm" style="margin-top:6px" data-act="aguaDesfazer">Desfazer último</button></div>`:""}
   </div>`;
   h+=`<div class="card stack"><div class="between"><h3>Refeições</h3><button class="btn primary sm" data-act="novaRef">+ Refeição</button></div>
-    ${refs.length?`<p class="tnum" style="margin-top:6px;font-size:14px"><strong>${fmt(soma("kcal"))} kcal</strong>${cfg.metaKcal?` <span class="muted">de ${fmt(cfg.metaKcal)}</span>`:""}
-      <span class="muted"> · P ${fmt(soma("p"))} · C ${fmt(soma("c"))} · G ${fmt(soma("g"))}</span></p>`:""}
+    ${totaisRef(refs, cfg)}
     ${refs.length?refs.map(r=>`<div class="between" style="padding:8px 0;border-top:1px solid var(--line);margin-top:8px">
         <div class="grow" style="min-width:0"><strong class="ellip" style="display:block">${esc(r.nome)}</strong>
           <p class="muted tnum" style="font-size:12.5px">${horaDe(r.t)}${macrosTxt(r)?" · "+esc(macrosTxt(r)):""}</p></div>
@@ -700,6 +698,16 @@ function vDieta(){
       :`<p class="muted" style="font-size:13.5px;margin-top:8px">Nenhuma refeição neste dia. Escreva o que comeu do seu jeito; calorias e macros são opcionais.</p>`}
   </div>`;
   return h;
+}
+function totaisRef(refs, cfg){
+  // só mostra o que alguma refeição do dia informou; refeição só com texto não vira "0 kcal"
+  const tem=k=>refs.some(r=>typeof r[k]==="number"), soma=k=>refs.reduce((a,r)=>a+(typeof r[k]==="number"?r[k]:0),0);
+  const partes=[["p","P"],["c","C"],["g","G"]].filter(([k])=>tem(k)).map(([k,r])=>r+" "+fmt(soma(k)));
+  if(!tem("kcal") && !partes.length) return "";
+  const parcial = refs.some(r=>typeof r.kcal!=="number") && tem("kcal");
+  return `<p class="tnum" style="margin-top:6px;font-size:14px">${tem("kcal")?`<strong>${fmt(soma("kcal"))} kcal</strong>${cfg.metaKcal?` <span class="muted">de ${fmt(cfg.metaKcal)}</span>`:""}`:""}
+    ${partes.length?`<span class="muted">${tem("kcal")?" · ":""}${partes.join(" · ")}</span>`:""}
+    ${parcial?`<span class="muted" style="display:block;font-size:12px">Algumas refeições sem calorias informadas.</span>`:""}</p>`;
 }
 function recentesRef(){
   const vistos=new Set(), out=[];
@@ -4012,19 +4020,20 @@ function reajustarPlanoAposTipo(en){
    O relógio manda leituras {timestamp,bpm} pela ponte. Durante o treino ficam em S.active.fc como
    [timestamp,bpm]; ao concluir viram, na sessão, se.fc = {m,x,n,p}: média, máxima, mínima e um ponto
    a cada 20 s ([segundos desde o início, bpm]). Sem relógio nada disso aparece. */
-const FC_MIN=30, FC_MAX=230, FC_PASSO=20, FC_LIM=4000;
+const FC_MIN=30, FC_MAX=230, FC_PASSO=20, FC_LIM=4000, FC_FATIA=5000;   // no máximo 1 leitura a cada 5 s: 4000 cobrem 5 h de treino
 function fcValida(b){ return Number.isFinite(b) && b>=FC_MIN && b<=FC_MAX; }
 function fcReceber(itens){
   const a=S.active; if(!a || !Array.isArray(itens) || !itens.length) return;
   if(!Array.isArray(a.fc)) a.fc=[];
-  const agora=Date.now(), vistos=new Set(a.fc.map(q=>q[0])); let n=0;
+  const agora=Date.now(), vistos=new Set(a.fc.map(q=>Math.floor(q[0]/FC_FATIA))); let n=0;
   itens.forEach(it => {
     if(!it) return;
     const t=Math.round(+it.timestamp), b=Math.round(+it.bpm);
     if(!Number.isFinite(t) || !fcValida(b)) return;
     if(t < (a.start||0)-120000 || t > agora+120000) return;   // fora do treino
-    if(vistos.has(t) || a.fc.length>=FC_LIM) return;
-    vistos.add(t); a.fc.push([t,b]); n++;
+    const fatia=Math.floor(t/FC_FATIA);   // o relógio costuma ler 1 vez por segundo; guarda a primeira de cada 5 s
+    if(vistos.has(fatia) || a.fc.length>=FC_LIM) return;
+    vistos.add(fatia); a.fc.push([t,b]); n++;
   });
   if(n){ a.fc.sort((x,y)=>x[0]-y[0]); save(); }
 }
@@ -4630,6 +4639,9 @@ document.addEventListener("change", ev => {
 });
 
 document.addEventListener("keydown", ev => {
+  if(ev.key==="Enter" && ev.target && ev.target.id==="aguaOutro"){   // "ir" do teclado numérico adiciona a água
+    ev.preventDefault(); const b=document.querySelector('[data-act="aguaOutro"]'); if(b) b.click(); return;
+  }
   if((ev.key==="Enter"||ev.key===" ") && ev.target.getAttribute && ev.target.getAttribute("role")==="button"){
     ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent("click",{bubbles:true})); return;
   }
@@ -4822,10 +4834,13 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
    Só existe quando o site roda dentro do app Treino (WebView). No Chrome/PWA, window.TreinoPonte
    não existe: PONTE é null e nada abaixo faz nada.
    - pagina -> casca: {t:"pronto"} · {t:"confirmar",uuids} · {t:"exercicios",ativo,treino,lista} · {t:"tema",cor}
+                      {t:"aguaHoje",dia,ml,meta,garrafas:[{nome,ml}]}  (total de água de hoje, para o widget)
      (lista: id, nome, descansoSeg, feitas, total + sugCarga/sugReps = sugestão da próxima série, 0 = nenhuma)
    - casca -> pagina: {t:"series",itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
                       {t:"cardios",itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}  (cardio feito no relógio)
                       {t:"fc",itens:[{timestamp,bpm}]}  (leituras de frequência cardíaca durante o treino; sem repetir)
+                      {t:"agua",itens:[{uuid,ml,timestamp}]}  (água somada pelo widget; confirmada com "confirmar")
+   Contrato completo para quem escreve a casca: CASCA.md.
    Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
    botão ✓. NÃO inicia o descanso da página: quem conta e vibra é o relógio.
    Sem treino em andamento, ou exercício fora dele, a série fica na fila da casca (não é confirmada). */
@@ -4949,7 +4964,9 @@ function ponteIniciar(){
   ponteEnviar({t:"pronto"});
   ponteLista(); ponteAgua();
   aplicarTema();   // reenvia a cor de fundo atual à casca
-  document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible") ponteEnviar({t:"pronto"}); });
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState!=="visible") return;
+    ponteEnviar({t:"pronto"}); ponteAgua();               // depois da meia-noite o widget recebe o total do novo dia
+    if(view==="dieta" && dietaOff===0) render(); });
 }
 
 load().then(() => {
