@@ -6,7 +6,7 @@
     --line:#E1E5EA; --blue:#0F5FD1; --blue-soft:#E9F0FC;
     --red:#C22F35; --amber:#D9911C; --green:#1B7A4B;
     --hover:#F8F9FA; --track:#EEF1F4; --ok-bg:#F4FAF6; --ok-line:#D3EADD;
-    --pr-bg:#FBECEC; --chip-bg:#F1F3F5; --nav-bg:rgba(255,255,255,.97);
+    --pr-bg:#FBECEC; --chip-bg:#F1F3F5; --nav-bg:#FFFFFF;
     --blue-line:#C6D9F7; --bar-bg:#111418; --bar-fg:#FFFFFF;
     --btn:#0F5FD1; --btn-hover:#0C4FB0; --nav-h:58px; --safe-b:env(safe-area-inset-bottom,0px);
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -18,7 +18,7 @@
     --line:#2B313A; --blue:#7AAEFF; --blue-soft:#1C2A3D; --blue-line:#31486B;
     --red:#F2777E; --amber:#E4A63C; --amber-txt:#E4A63C; --green:#4FC98D;
     --hover:#20252D; --track:#252B34; --ok-bg:#16241D; --ok-line:#2A4437;
-    --pr-bg:#33191C; --chip-bg:#232932; --nav-bg:rgba(24,28,34,.97);
+    --pr-bg:#33191C; --chip-bg:#232932; --nav-bg:#181C22;
     --bar-bg:#2A313B; --bar-fg:#F2F5F8;
     --btn:#2F6FDB; --btn-hover:#285FC2;
     }
@@ -29,7 +29,7 @@
     --line:#2B313A; --blue:#7AAEFF; --blue-soft:#1C2A3D; --blue-line:#31486B;
     --red:#F2777E; --amber:#E4A63C; --amber-txt:#E4A63C; --green:#4FC98D;
     --hover:#20252D; --track:#252B34; --ok-bg:#16241D; --ok-line:#2A4437;
-    --pr-bg:#33191C; --chip-bg:#232932; --nav-bg:rgba(24,28,34,.97);
+    --pr-bg:#33191C; --chip-bg:#232932; --nav-bg:#181C22;
     --bar-bg:#2A313B; --bar-fg:#F2F5F8;
     --btn:#2F6FDB; --btn-hover:#285FC2;
   }
@@ -638,8 +638,95 @@ function serieMedida(k){
     .map(r=>({t:r.t, v:r.valores[k]})).sort((a,b)=>a.t-b.t);
 }
 
+
+/* ---------- dieta: água e refeições livres ---------- */
+const GARRAFAS_PADRAO = [["Copo pequeno",200],["Copo",300],["Garrafa",500],["Garrafa grande",750],["Garrafa gigante",1000]];
+function dietaCfg(){
+  const d = (S.meta && S.meta.dieta) || {};
+  return {
+    metaAgua: Number.isFinite(d.metaAgua) ? d.metaAgua : 3000,
+    metaKcal: Number.isFinite(d.metaKcal) ? d.metaKcal : 0,
+    garrafas: Array.isArray(d.garrafas) ? d.garrafas : GARRAFAS_PADRAO.map(([nome,ml],i) => ({id:"pad"+i, nome, ml}))
+  };
+}
+function diaIni(off){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+off); return d.getTime(); }
+const fmtMl = ml => ml>=1000 ? (Math.round(ml/10)/100).toString().replace(".",",")+" L" : Math.round(ml)+" ml";
+const horaDe = t => new Date(t).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+function rotuloDia(off){ return off===0 ? "Hoje" : off===-1 ? "Ontem" : new Date(diaIni(off)).toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"}); }
+function macrosTxt(r){
+  const a=[]; if(typeof r.kcal==="number") a.push(fmt(r.kcal)+" kcal");
+  if(typeof r.p==="number") a.push("P "+fmt(r.p)); if(typeof r.c==="number") a.push("C "+fmt(r.c)); if(typeof r.g==="number") a.push("G "+fmt(r.g));
+  return a.join(" · ");
+}
+function aguaAdd(ml, t){
+  S.agua.push({id:uid(), t: t||Date.now(), ml:Math.round(ml)});
+  save(); render();
+  const total=S.agua.filter(r=>r.t>=diaIni(dietaOff) && r.t<diaIni(dietaOff+1)).reduce((a,r)=>a+r.ml,0);
+  toast("+"+fmtMl(ml)+" · total "+fmtMl(total));
+}
+function vDieta(){
+  const cfg=dietaCfg(), ini=diaIni(dietaOff), fim=diaIni(dietaOff+1);
+  const aguaDia=S.agua.filter(r=>r.t>=ini && r.t<fim).sort((a,b)=>a.t-b.t);
+  const total=aguaDia.reduce((a,r)=>a+r.ml,0), pct=Math.min(100, Math.round(total/cfg.metaAgua*100));
+  const refs=S.refeicoes.filter(r=>r.t>=ini && r.t<fim).sort((a,b)=>a.t-b.t);
+  const soma=k=>refs.reduce((a,r)=>a+(typeof r[k]==="number"?r[k]:0),0);
+  let h=`<div class="between stack" style="align-items:center">
+    <button class="btn sm" data-act="dietaDia" data-v="-1" aria-label="Dia anterior">‹</button>
+    <strong>${esc(rotuloDia(dietaOff))}</strong>
+    <button class="btn sm" data-act="dietaDia" data-v="1" aria-label="Próximo dia" ${dietaOff>=0?"disabled":""}>›</button></div>`;
+  h+=`<div class="card stack">
+    <div class="between"><h3>Água</h3><button class="btn ghost sm" data-act="abrirCfgDieta">Ajustar</button></div>
+    <div class="tnum" style="font-size:28px;font-weight:650;letter-spacing:-.02em;margin-top:4px">${fmtMl(total)}<span class="muted" style="font-size:14px;font-weight:500"> de ${fmtMl(cfg.metaAgua)}</span></div>
+    <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Meta de água" style="height:10px;border-radius:6px;background:var(--line);margin-top:8px;overflow:hidden">
+      <div style="height:100%;width:${pct}%;background:var(--blue);border-radius:6px"></div></div>
+    <p class="muted" style="font-size:12.5px;margin-top:6px">${total>=cfg.metaAgua?"Meta batida.":"Faltam "+fmtMl(cfg.metaAgua-total)+" · "+pct+"%"}</p>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">
+      ${cfg.garrafas.map(g=>`<button class="chip" data-act="aguaAdd" data-ml="${g.ml}">+ ${esc(g.nome)} · ${fmtMl(g.ml)}</button>`).join("")}</div>
+    <div class="row" style="gap:8px;margin-top:10px">
+      <input class="field grow" id="aguaOutro" inputmode="numeric" placeholder="Outro valor em ml" aria-label="Outro valor em ml">
+      <button class="btn" data-act="aguaOutro">Adicionar</button></div>
+    ${aguaDia.length?`<div style="margin-top:12px">${aguaDia.slice().reverse().map(r=>`<div class="between" style="padding:5px 0;font-size:14px">
+        <span class="tnum"><span class="muted">${horaDe(r.t)}</span> &nbsp;+${fmtMl(r.ml)}</span>
+        <button class="btn ghost sm" data-act="aguaRm" data-id="${r.id}" aria-label="Remover ${fmtMl(r.ml)} às ${horaDe(r.t)}">✕</button></div>`).join("")}
+      <button class="btn sm" style="margin-top:6px" data-act="aguaDesfazer">Desfazer último</button></div>`:""}
+  </div>`;
+  h+=`<div class="card stack"><div class="between"><h3>Refeições</h3><button class="btn primary sm" data-act="novaRef">+ Refeição</button></div>
+    ${refs.length?`<p class="tnum" style="margin-top:6px;font-size:14px"><strong>${fmt(soma("kcal"))} kcal</strong>${cfg.metaKcal?` <span class="muted">de ${fmt(cfg.metaKcal)}</span>`:""}
+      <span class="muted"> · P ${fmt(soma("p"))} · C ${fmt(soma("c"))} · G ${fmt(soma("g"))}</span></p>`:""}
+    ${refs.length?refs.map(r=>`<div class="between" style="padding:8px 0;border-top:1px solid var(--line);margin-top:8px">
+        <div class="grow" style="min-width:0"><strong class="ellip" style="display:block">${esc(r.nome)}</strong>
+          <p class="muted tnum" style="font-size:12.5px">${horaDe(r.t)}${macrosTxt(r)?" · "+esc(macrosTxt(r)):""}</p></div>
+        <button class="btn sm" data-act="editRef" data-id="${r.id}">Editar</button></div>`).join("")
+      :`<p class="muted" style="font-size:13.5px;margin-top:8px">Nenhuma refeição neste dia. Escreva o que comeu do seu jeito; calorias e macros são opcionais.</p>`}
+  </div>`;
+  return h;
+}
+function recentesRef(){
+  const vistos=new Set(), out=[];
+  [...S.refeicoes].sort((a,b)=>b.t-a.t).forEach(r => { const k=r.nome.toLowerCase(); if(!vistos.has(k) && out.length<6){ vistos.add(k); out.push(r); } });
+  return out;
+}
+function lerFormRef(){
+  if(!formRef) return;
+  const g=id=>{ const e=document.getElementById(id); return e?e.value:undefined; };
+  const n=g("rNome"); if(n!==undefined) formRef.nome=n;
+  ["kcal","p","c","g"].forEach(k => { const v=g("r_"+k); if(v!==undefined) formRef[k]=v; });
+  const d=g("rData"), hh=g("rHora");
+  if(d && hh){ const [a,m,dd]=d.split("-").map(Number), [H,M]=hh.split(":").map(Number); const t=new Date(a,m-1,dd,H,M).getTime(); if(Number.isFinite(t)) formRef.t=t; }
+}
+function lerCfgDieta(){
+  if(!cfgDieta) return;
+  const g=id=>{ const e=document.getElementById(id); return e?e.value:undefined; };
+  [["metaAgua","cMeta"],["metaKcal","cKcal"],["gnome","cGNome"],["gml","cGMl"]].forEach(([k,id]) => { const v=g(id); if(v!==undefined) cfgDieta[k]=v; });
+}
+function gravarDietaCfg(mut){
+  const c=dietaCfg(); mut(c);
+  S.meta=Object.assign({},S.meta||{},{dieta:{metaAgua:c.metaAgua, metaKcal:c.metaKcal, garrafas:c.garrafas}});
+  save();
+}
+
 /* ---------- estado ---------- */
-let S = {custom:[], routines:[], sessions:[], cardio:[], medidas:[], active:null, meta:{lastBackup:0,lastBackupCount:0}};
+let S = {custom:[], routines:[], sessions:[], cardio:[], medidas:[], agua:[], refeicoes:[], active:null, meta:{lastBackup:0,lastBackupCount:0}};
 let view = "treinar";
 let editingId = null;
 let picker = null;          // {mode:"routine"|"workout"|"swap", q, muscle}
@@ -665,6 +752,7 @@ let resumoEx = null;                // exercício que acabou de ser concluído
 let formCardio = null;              // registro de cardio sendo criado ou editado
 let assistente = null;              // montagem de plano personalizado
 let formMed = null, cfgMed = false, medAberta = null;   // aba Medidas
+let dietaOff = 0, formRef = null, cfgDieta = null;       // aba Dieta: dia mostrado (0 = hoje, -1 = ontem...), formulário de refeição, configuração
 let enfaseModelo = "E";             // ênfase escolhida na hora de aplicar um modelo pronto (não é salva)
 let cardioLimite = 15;
 let cardioVisao = "semana", cardioMes = null;   // aba Cardio: Semana | Mês; mês exibido (início do mês, null = atual)
@@ -710,7 +798,7 @@ async function flush(){
   const v = JSON.stringify(S);
   try { await store.set(KEY, v); } catch(e){ console.error("Não foi possível salvar", e); }
   if(storageMode!=="navegador") mirror(v);   // segunda cópia, quando o navegador permitir
-  try{ ponteLista(); }catch(e){}              // atualiza o relógio (só age dentro do app Treino)
+  try{ ponteLista(); ponteAgua(); }catch(e){}   // atualiza o relógio e o widget (só age dentro do app Treino)
 }
 /* pede ao navegador para não descartar os dados por falta de uso */
 (async function persistir(){
@@ -728,6 +816,8 @@ async function load(){
       if(!Array.isArray(S.sessions)) S.sessions=[];
       if(!Array.isArray(S.cardio)) S.cardio=[];
       if(!Array.isArray(S.medidas)) S.medidas=[];
+      if(!Array.isArray(S.agua)) S.agua=[];
+      if(!Array.isArray(S.refeicoes)) S.refeicoes=[];
       if(!S.meta) S.meta={lastBackup:0,lastBackupCount:0};
     }
   } catch(e){
@@ -1128,6 +1218,28 @@ function migrar(){
     if(typeof se.name!=="string") se.name = "Treino";
   });
   S.medidas = S.medidas.filter(obj).filter(r => { if(!obj(r.valores)) r.valores={}; return typeof r.t==="number"; });
+  // água e refeições: registro quebrado sai, números fora do plausível são descartados
+  if(!Array.isArray(S.agua)) S.agua=[];
+  if(!Array.isArray(S.refeicoes)) S.refeicoes=[];
+  S.agua = S.agua.filter(r => obj(r) && Number.isFinite(r.t) && Number.isFinite(r.ml) && r.ml>=1 && r.ml<=10000);
+  S.agua.forEach(r => { r.ml=Math.round(r.ml); if(typeof r.id!=="string") r.id=uid(); });
+  S.refeicoes = S.refeicoes.filter(r => obj(r) && Number.isFinite(r.t));
+  S.refeicoes.forEach(r => {
+    if(typeof r.id!=="string") r.id=uid();
+    r.nome = (typeof r.nome==="string" && r.nome.trim()) ? r.nome.trim().slice(0,80) : "Refeição";
+    [["kcal",5000],["p",500],["c",500],["g",500]].forEach(([k,mx]) => { if(!(Number.isFinite(r[k]) && r[k]>=0 && r[k]<=mx)) delete r[k]; else r[k]=Math.round(r[k]*10)/10; });
+  });
+  if(S.meta && S.meta.dieta!==undefined){
+    const d=S.meta.dieta;
+    if(!obj(d)) delete S.meta.dieta;
+    else {
+      if(!(Number.isFinite(d.metaAgua) && d.metaAgua>=500 && d.metaAgua<=10000)) delete d.metaAgua;
+      if(!(Number.isFinite(d.metaKcal) && d.metaKcal>=0 && d.metaKcal<=10000)) delete d.metaKcal;
+      if(!Array.isArray(d.garrafas)) delete d.garrafas;
+      else d.garrafas = d.garrafas.filter(g => obj(g) && typeof g.nome==="string" && g.nome.trim() && Number.isFinite(g.ml) && g.ml>=1 && g.ml<=5000)
+                                   .map(g => ({id: typeof g.id==="string" ? g.id : uid(), nome: g.nome.trim().slice(0,30), ml: Math.round(g.ml)})).slice(0,12);
+    }
+  }
   S.cardio = S.cardio.filter(c => obj(c) && typeof c.t==="number");
   S.cardio.forEach(c => {   // registro antigo/quebrado: sem modalidade vira "Outro", minutos viram número
     if(typeof c.tipo!=="string" || !c.tipo.trim()) c.tipo="Outro";
@@ -2263,6 +2375,8 @@ let exNomeRascunho = null;
 function guardarRascunhos(){
   if(formCardio) lerFormCardio();
   if(formMed) lerFormMedida();
+  if(formRef) lerFormRef();
+  if(cfgDieta) lerCfgDieta();
   if(sheetText && sheetText.mode!=="copy"){ const ta=$("#bkTa"); if(ta) sheetText.text=ta.value; }
   if(exEdit){ const n=$("#exNome"); if(n) exNomeRascunho=n.value; }
   if(progGer){ const n=$("#progNome"); if(n) progNomeRascunho=n.value; }
@@ -2329,7 +2443,7 @@ function renderTop(){
       <button class="btn primary" data-act="finish">Concluir</button></div>`;
   } else {
     const titles={treinar:"Treino",historico:"Histórico",progresso:"Progresso",
-                  edit:"Editar dia",config:"Configurações",calendario:"Calendário",cardio:"Cardio",medidas:"Medidas"};
+                  edit:"Editar dia",config:"Configurações",calendario:"Calendário",cardio:"Cardio",medidas:"Medidas",dieta:"Dieta"};
     html = `<div class="toprow">`;
     if(view==="edit") html += `<button class="btn ghost sm" data-act="voltarEdit" aria-label="Voltar"
         style="font-size:20px;line-height:1;padding:2px 8px 2px 0">←</button>`;
@@ -3629,6 +3743,52 @@ function renderFloat(){
         <p class="muted" style="font-size:12px;margin-top:8px">Medida de um lado e dos dois lados são guardadas separadas; trocar não apaga nada.</p>
       </div></div></div>`);
   }
+  if(formRef){
+    const f=formRef, d=new Date(f.t||Date.now());
+    const iso=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const hora=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+    const camp=(k,rot)=>`<label class="muted" style="font-size:12.5px;flex:1;min-width:0">${rot}
+      <input class="field" style="margin-top:4px" inputmode="decimal" id="r_${k}" value="${f[k]!==undefined&&f[k]!==null&&f[k]!==""?esc(String(f[k]).replace(".",",")):""}" placeholder="—"></label>`;
+    const rec=recentesRef();
+    host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharRef"><div class="sheet" data-stop="1">
+      <header><h2>${f.id?"Editar refeição":"Nova refeição"}</h2><button class="btn sm" data-act="fecharRef">Fechar</button></header>
+      <div class="body">
+        ${!f.id && rec.length?`<p class="muted" style="font-size:12.5px">Repetir uma recente</p>
+          <div class="row" style="flex-wrap:wrap;gap:6px;margin:6px 0 12px">${rec.map((r,i)=>`<button class="chip" data-act="refUsar" data-i="${i}">${esc(r.nome.length>26?r.nome.slice(0,25)+"…":r.nome)}</button>`).join("")}</div>`:""}
+        <label class="muted" style="font-size:12.5px">O que você comeu
+          <input class="field" style="margin-top:4px" id="rNome" maxlength="80" placeholder="Ex.: arroz, frango e salada" value="${esc(f.nome||"")}"></label>
+        <div class="row" style="gap:8px;margin-top:10px">
+          <label class="muted grow" style="font-size:12.5px">Data<input class="field" style="margin-top:4px" type="date" id="rData" value="${iso}"></label>
+          <label class="muted" style="font-size:12.5px;width:110px">Hora<input class="field" style="margin-top:4px" type="time" id="rHora" value="${hora}"></label></div>
+        <p class="muted" style="font-size:12px;margin-top:12px">Opcional: preencha o que souber.</p>
+        <div class="row" style="gap:8px;margin-top:4px">${camp("kcal","Calorias (kcal)")}</div>
+        <div class="row" style="gap:8px;margin-top:8px">${camp("p","Proteínas (g)")}${camp("c","Carbo (g)")}${camp("g","Gorduras (g)")}</div>
+        <button class="btn wide primary stack" data-act="salvarRef">${f.id?"Salvar":"Registrar"}</button>
+        ${f.id?`<button class="btn wide danger" style="margin-top:8px" data-act="apagarRef">Apagar refeição</button>`:""}
+      </div></div></div>`);
+  }
+  if(cfgDieta){
+    const c=dietaCfg(), f=cfgDieta;
+    host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharCfgDieta"><div class="sheet" data-stop="1">
+      <header><h2>Ajustar dieta</h2><button class="btn sm" data-act="fecharCfgDieta">Fechar</button></header>
+      <div class="body">
+        <label class="muted" style="font-size:12.5px">Meta de água por dia (ml)
+          <input class="field" style="margin-top:4px" inputmode="numeric" id="cMeta" value="${esc(String(f.metaAgua))}"></label>
+        <label class="muted" style="font-size:12.5px;display:block;margin-top:10px">Meta de calorias por dia (opcional)
+          <input class="field" style="margin-top:4px" inputmode="numeric" id="cKcal" value="${esc(String(f.metaKcal))}" placeholder="sem meta"></label>
+        <button class="btn wide stack" data-act="salvarMetasDieta">Salvar metas</button>
+        <h3 style="margin-top:20px">Garrafas e copos</h3>
+        <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta.</p>
+        <div style="margin-top:8px">${c.garrafas.map(g=>`<div class="between" style="padding:6px 0;border-top:1px solid var(--line)">
+          <span>${esc(g.nome)} <span class="muted tnum">· ${fmtMl(g.ml)}</span></span>
+          <button class="btn ghost sm" data-act="rmGarrafa" data-id="${g.id}" aria-label="Remover ${esc(g.nome)}">✕</button></div>`).join("")||`<p class="muted" style="font-size:13px">Nenhuma. Adicione abaixo ou restaure o padrão.</p>`}</div>
+        <div class="row" style="gap:8px;margin-top:10px">
+          <input class="field grow" id="cGNome" maxlength="30" placeholder="Nome (ex.: Minha garrafa)" value="${esc(f.gnome)}" aria-label="Nome da garrafa">
+          <input class="field" style="width:96px" id="cGMl" inputmode="numeric" placeholder="ml" value="${esc(f.gml)}" aria-label="Volume em ml"></div>
+        <button class="btn wide stack" data-act="addGarrafa" ${c.garrafas.length>=12?"disabled":""}>Adicionar garrafa</button>
+        <button class="btn wide ghost" style="margin-top:8px" data-act="padraoGarrafas">Restaurar padrão</button>
+      </div></div></div>`);
+  }
   if(dialogo){
     host.insertAdjacentHTML("beforeend", `<div class="overlay centro" data-act="dlgNao">
       <div class="dialogo" data-stop="1" role="alertdialog" aria-modal="true" aria-label="${esc(dialogo.titulo)}">
@@ -3677,16 +3837,17 @@ const ICONES_NAV = {
   cardio:   '<path d="M3 12h4l2.2-4.5L13 17l2.3-5H21"/>',
   historico:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   progresso:'<path d="M4 19.5h16"/><path d="M5 15.5l4.5-4.5 3.5 3L19 8"/><path d="M15 8h4v4"/>',
-  medidas:  '<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4.5M15 8v3M18.5 8v2"/>'
+  medidas:  '<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4.5M15 8v3M18.5 8v2"/>',
+  dieta:    '<path d="M12 3.5c3 3.6 5.5 6.5 5.5 9.5a5.5 5.5 0 0 1-11 0c0-3 2.5-5.9 5.5-9.5z"/>'
 };
 function renderNav(){
-  const items=[["treinar","Treino"],["cardio","Cardio"],["historico","Histórico"],["progresso","Progresso"],["medidas","Medidas"]];
+  const items=[["treinar","Treino"],["cardio","Cardio"],["historico","Histórico"],["progresso","Progresso"],["medidas","Medidas"],["dieta","Dieta"]];
   $("#nav").innerHTML = items.map(([k,l]) =>
     `<button class="${view===k||(view==="edit"&&k==="treinar")||((view==="config"||view==="calendario")&&k===voltarPara)?"on":""}" ${view===k?'aria-current="page"':""} data-act="nav" data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES_NAV[k]}</svg><span>${l}</span></button>`).join("");
 }
 
 function render(){
-  if(!["treinar","edit","historico","progresso","config","calendario","cardio","medidas"].includes(view)) view="treinar";
+  if(!["treinar","edit","historico","progresso","config","calendario","cardio","medidas","dieta"].includes(view)) view="treinar";
   const act=document.activeElement;
   const fk = act && act.dataset ? act.dataset.k : null;
   renderTop();
@@ -3694,7 +3855,8 @@ function render(){
                view==="config" ? vConfig() :
                view==="calendario" ? vCalendario() :
                view==="cardio" ? vCardio() :
-               view==="medidas" ? vMedidas() : vProgresso();
+               view==="medidas" ? vMedidas() :
+               view==="dieta" ? vDieta() : vProgresso();
   $("#view").innerHTML = body;
   renderNav(); renderFloat(); renderOffline();
   if(fk){ const el=document.querySelector(`[data-k="${fk}"]`);
@@ -3926,6 +4088,56 @@ document.addEventListener("click", ev => {
     case "ytPremiumVideo": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); desenharVideo(); break;
     case "ytPremium": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); render(); break;
     case "semResumo": S.meta=Object.assign({},S.meta||{},{semResumo:t.dataset.v==="1"}); save(); render(); break;
+    case "dietaDia": dietaOff=Math.min(0, dietaOff+(+t.dataset.v||0)); render(); break;
+    case "aguaAdd": { const ml=+t.dataset.ml; if(ml>=1) aguaAdd(ml, dietaOff===0?Date.now():diaIni(dietaOff)+12*36e5); break; }
+    case "aguaOutro": { const e=document.getElementById("aguaOutro"), v=Math.round(num(e?e.value:""));
+      if(!(v>=1 && v<=5000)){ toast("Digite um valor entre 1 e 5000 ml."); break; }
+      aguaAdd(v, dietaOff===0?Date.now():diaIni(dietaOff)+12*36e5); break; }
+    case "aguaRm": { const i=S.agua.findIndex(x=>x.id===id); if(i<0) break; const ml=S.agua[i].ml; S.agua.splice(i,1); save(); render(); toast("−"+fmtMl(ml)+" removidos."); break; }
+    case "aguaDesfazer": { const dia=S.agua.filter(r=>r.t>=diaIni(dietaOff) && r.t<diaIni(dietaOff+1)).sort((a,b)=>b.t-a.t)[0]; if(!dia) break;
+      S.agua=S.agua.filter(x=>x.id!==dia.id); save(); render(); toast("−"+fmtMl(dia.ml)+" removidos."); break; }
+    case "novaRef": { const agora=new Date(); const tt = dietaOff===0 ? Date.now() : (()=>{ const d=new Date(diaIni(dietaOff)); d.setHours(agora.getHours(),agora.getMinutes()); return d.getTime(); })();
+      formRef={t:tt, nome:"", kcal:"", p:"", c:"", g:""}; renderFloat(); break; }
+    case "editRef": { const r=S.refeicoes.find(x=>x.id===id); if(!r) break;
+      formRef={id:r.id, t:r.t, nome:r.nome, kcal:r.kcal??"", p:r.p??"", c:r.c??"", g:r.g??""}; renderFloat(); break; }
+    case "refUsar": { lerFormRef(); const r=recentesRef()[+t.dataset.i]; if(!r||!formRef) break;
+      Object.assign(formRef,{nome:r.nome, kcal:r.kcal??"", p:r.p??"", c:r.c??"", g:r.g??""});
+      [["rNome","nome"],["r_kcal","kcal"],["r_p","p"],["r_c","c"],["r_g","g"]].forEach(([eid,k]) => { const e=document.getElementById(eid); if(e) e.value=String(formRef[k]).replace(".",","); });   // o redesenho lê os campos antes de refazer a folha
+      renderFloat(); break; }
+    case "fecharRef": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
+      formRef=null; renderFloat(); break;
+    case "salvarRef": {
+      lerFormRef(); const f=formRef; if(!f) break;
+      const nome=String(f.nome||"").trim();
+      if(!nome){ toast("Escreva o que você comeu."); break; }
+      const reg={id:f.id||uid(), t:f.t, nome:nome.slice(0,80)};
+      for(const [k,mx,rot] of [["kcal",5000,"Calorias"],["p",500,"Proteínas"],["c",500,"Carbo"],["g",500,"Gorduras"]]){
+        const bruto=String(f[k]??"").trim(); if(bruto==="") continue;
+        const v=num(bruto); if(!(v>=0 && v<=mx) || !/^[0-9]+([.,][0-9]+)?$/.test(bruto)){ toast(rot+": digite um número entre 0 e "+mx+"."); return; }
+        reg[k]=Math.round(v*10)/10;
+      }
+      const i=S.refeicoes.findIndex(x=>x.id===reg.id);
+      if(i>=0) S.refeicoes[i]=reg; else S.refeicoes.push(reg);
+      formRef=null; save(); render(); toast(i>=0?"Refeição atualizada.":"Refeição registrada."); break; }
+    case "apagarRef": { const id0=formRef&&formRef.id; if(!id0) break; formRef=null; renderFloat();
+      pedirConfirmacao("Apagar esta refeição?","Ela sai do total do dia. Não dá para desfazer.","Apagar",
+        () => { S.refeicoes=S.refeicoes.filter(x=>x.id!==id0); save(); render(); toast("Refeição apagada."); }); break; }
+    case "abrirCfgDieta": { const c=dietaCfg(); cfgDieta={metaAgua:c.metaAgua, metaKcal:c.metaKcal||"", gnome:"", gml:""}; renderFloat(); break; }
+    case "fecharCfgDieta": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
+      cfgDieta=null; renderFloat(); render(); break;
+    case "salvarMetasDieta": { lerCfgDieta(); if(!cfgDieta) break;
+      const a=Math.round(num(cfgDieta.metaAgua)), k=String(cfgDieta.metaKcal).trim()===""?0:Math.round(num(cfgDieta.metaKcal));
+      if(!(a>=500 && a<=10000)){ toast("Meta de água: entre 500 e 10000 ml."); break; }
+      if(!(k>=0 && k<=10000)){ toast("Meta de calorias: entre 0 e 10000."); break; }
+      gravarDietaCfg(c => { c.metaAgua=a; c.metaKcal=k; }); cfgDieta.metaAgua=a; cfgDieta.metaKcal=k||""; render(); renderFloat(); toast("Metas salvas."); break; }
+    case "addGarrafa": { lerCfgDieta(); if(!cfgDieta) break;
+      const nome=String(cfgDieta.gnome||"").trim(), ml=Math.round(num(cfgDieta.gml));
+      if(!nome){ toast("Dê um nome à garrafa."); break; }
+      if(!(ml>=1 && ml<=5000)){ toast("Volume entre 1 e 5000 ml."); break; }
+      gravarDietaCfg(c => { c.garrafas=c.garrafas.concat({id:uid(), nome:nome.slice(0,30), ml}).slice(0,12); });
+      cfgDieta.gnome=""; cfgDieta.gml=""; render(); renderFloat(); toast("Garrafa adicionada."); break; }
+    case "rmGarrafa": gravarDietaCfg(c => { c.garrafas=c.garrafas.filter(g=>g.id!==id); }); render(); renderFloat(); break;
+    case "padraoGarrafas": gravarDietaCfg(c => { c.garrafas=GARRAFAS_PADRAO.map(([nome,ml])=>({id:uid(), nome, ml})); }); render(); renderFloat(); break;
     case "novaMedida": formMed={t:Date.now(), valores:{}}; renderFloat(); break;
     case "editMedida": { const r=S.medidas.find(x=>x.id===id); if(!r) break;
       formMed={id:r.id, t:r.t, valores:Object.assign({}, r.valores)}; renderFloat(); break; }
@@ -4318,7 +4530,7 @@ document.addEventListener("keydown", ev => {
   }
   if(ev.key==="Escape" && analise){ fecharAnalise(); return; }
   if(ev.key==="Escape" && videoEx){ videoEx=null; desenharVideo(); return; }
-  if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||moverRot||exEdit||resumoEx!==null||formCardio||assistente||formMed||cfgMed)){ picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; moverRot=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; renderFloat(); }
+  if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||moverRot||exEdit||resumoEx!==null||formCardio||assistente||formMed||cfgMed||formRef||cfgDieta)){ picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; moverRot=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; formRef=null; cfgDieta=null; renderFloat(); }
   if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && !videoEx && !analise && document.activeElement && document.activeElement.tagName!=="INPUT"){
     if(ev.key==="ArrowLeft" && focoIdx>0){ focoIdx--; render(); }
     if(ev.key==="ArrowRight" && focoIdx<S.active.entries.length-1){ focoIdx++; render(); }
@@ -4588,6 +4800,34 @@ function ponteReceberCardios(itens){
   if(aplicados){ save(); render(); toast(aplicados===1 ? "Cardio do relógio registrado." : aplicados+" cardios do relógio registrados."); }
   if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
 }
+/* Água: o widget da casca soma ml pela ponte; a página responde com o total do dia para o widget mostrar.
+   casca -> pagina: {t:"agua",itens:[{uuid,ml,timestamp}]}  (confirmada com {t:"confirmar",uuids})
+   pagina -> casca: {t:"aguaHoje",dia:"AAAA-MM-DD",ml,meta,garrafas:[{nome,ml}]} */
+let ponteAguaUltima = "";
+function ponteAgua(){
+  if(!PONTE) return;
+  const ini=diaIni(0), fim=diaIni(1);
+  const ml=S.agua.filter(r=>r.t>=ini && r.t<fim).reduce((a,r)=>a+r.ml,0);
+  const d=new Date(ini), dia=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const c=dietaCfg();
+  const msg={t:"aguaHoje",dia,ml,meta:c.metaAgua,garrafas:c.garrafas.map(g=>({nome:g.nome,ml:g.ml}))};
+  const txt=JSON.stringify(msg); if(txt===ponteAguaUltima) return;
+  ponteAguaUltima=txt; ponteEnviar(msg);
+}
+function ponteReceberAgua(itens){
+  if(!Array.isArray(itens) || !itens.length) return;
+  const vistos = Array.isArray(S.meta && S.meta.aguaRelogio) ? S.meta.aguaRelogio.slice() : [];
+  const confirmar=[]; let n=0, ml=0;
+  itens.forEach(it => {
+    if(!it || typeof it.uuid!=="string") return;
+    if(vistos.includes(it.uuid)){ confirmar.push(it.uuid); return; }
+    const v=Math.round(+it.ml), t=Math.min(+it.timestamp, Date.now());
+    if(!(v>=1 && v<=5000) || !(t>0)){ confirmar.push(it.uuid); return; }   // inválido: confirma para sair da fila
+    S.agua.push({id:uid(), t, ml:v}); vistos.push(it.uuid); confirmar.push(it.uuid); n++; ml+=v;
+  });
+  if(n){ S.meta=Object.assign({},S.meta||{},{aguaRelogio:vistos.slice(-300)}); save(); render(); toast("+"+fmtMl(ml)+" de água registrados."); }
+  if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
+}
 /* Cor de fundo atual (a mesma do theme-color): a casca pinta as faixas das barras do sistema com ela. */
 let ponteCor = "";
 function ponteTema(cor){
@@ -4597,16 +4837,17 @@ function ponteTema(cor){
 function ponteIniciar(){
   if(!PONTE) return;
   PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data);
-    if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens); }catch(e){} };
+    if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens);
+    else if(m && m.t==="agua") ponteReceberAgua(m.itens); }catch(e){} };
   ponteEnviar({t:"pronto"});
-  ponteLista();
+  ponteLista(); ponteAgua();
   aplicarTema();   // reenvia a cor de fundo atual à casca
   document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible") ponteEnviar({t:"pronto"}); });
 }
 
 load().then(() => {
   const aba = S.meta && S.meta.aba;
-  if(["treinar","cardio","historico","progresso","medidas"].includes(aba)) view = aba;
+  if(["treinar","cardio","historico","progresso","medidas","dieta"].includes(aba)) view = aba;
   aplicarTema(); render(); if(S.active) wake(true);
   ponteIniciar();
 });
