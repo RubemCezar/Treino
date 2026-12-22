@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Treino</string>
+    <string name="widget_agua_grande">Água (com botões)</string>
+    <string name="widget_agua_pequeno">Água (compacto)</string>
+</resources>
