@@ -38,6 +38,14 @@ class AtualizadorTest {
         assertNull(Atualizador.escolher(lista(release("casca-v9", tamanho = 500L * 1024 * 1024)), 1))
     }
 
+    @Test fun `aceita o endereco com a grafia real devolvida pelo GitHub`() {
+        // a API devolve "RubemCezar" (maiusculas); o prefixo guardado e minusculo
+        val url = "https://github.com/RubemCezar/Treino/releases/download/casca-v9/casca.apk"
+        assertEquals(9L, Atualizador.escolher(lista(release("casca-v9", url = url)), 1)!!.codigo)
+        // outro dono continua recusado
+        assertNull(Atualizador.escolher(lista(release("casca-v9", url = "https://github.com/outro/Treino/releases/download/casca-v9/casca.apk")), 1))
+    }
+
     @Test fun `resposta quebrada nao derruba`() {
         assertNull(Atualizador.escolher("nao e json", 1))
         assertNull(Atualizador.escolher("{}", 1))

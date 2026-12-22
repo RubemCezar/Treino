@@ -46,7 +46,7 @@ object Atualizador {
                 if (a.optString("name") != NOME_APK) continue
                 val url = a.optString("browser_download_url")
                 val tamanho = a.optLong("size")
-                if (!url.startsWith(PREFIXO_DOWNLOAD) || tamanho <= 0 || tamanho > LIMITE_BYTES) continue
+                if (!url.startsWith(PREFIXO_DOWNLOAD, ignoreCase = true) || tamanho <= 0 || tamanho > LIMITE_BYTES) continue
                 if (numero > instalado && (melhor == null || numero > melhor.codigo)) melhor = Versao(numero, tag, url, tamanho)
             }
         }
@@ -71,7 +71,7 @@ object Atualizador {
      * (o resultado chega em [InstalacaoReceiver]). Bloqueante. Lanca excecao se algo falhar.
      */
     fun baixarEInstalar(c: Context, v: Versao) {
-        require(v.url.startsWith(PREFIXO_DOWNLOAD)) { "URL fora do repositorio" }
+        require(v.url.startsWith(PREFIXO_DOWNLOAD, ignoreCase = true)) { "URL fora do repositorio" }
         val instalador = c.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setSize(v.tamanho) }
         val id = instalador.createSession(params)
