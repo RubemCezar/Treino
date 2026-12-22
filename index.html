@@ -103,6 +103,13 @@
   nav button{flex:1;border:0;background:none;font:inherit;font-size:11.5px;color:var(--muted);padding:7px 2px 8px;
              cursor:pointer;border-top:2px solid transparent;margin-top:-1px;min-height:var(--nav-h);
              display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;letter-spacing:.01em}
+  /* aba Dieta: água */
+  .agua-total{font-size:34px;font-weight:650;margin-top:6px;font-variant-numeric:tabular-nums}
+  .agua-barra{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:8px}
+  .agua-barra i{display:block;height:100%;border-radius:999px;background:var(--blue)}
+  .agua-barra.ok i{background:var(--green)}
+  .agua-dia{display:grid;grid-template-columns:92px 1fr 62px;gap:10px;align-items:center;padding:6px 0;font-size:13.5px}
+  .agua-dia .agua-barra{margin-top:0;height:8px}
   nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   nav button.on{color:var(--blue);font-weight:600;border-top-color:var(--blue)}
   /* descanso */
@@ -639,7 +646,7 @@ function serieMedida(k){
 }
 
 /* ---------- estado ---------- */
-let S = {custom:[], routines:[], sessions:[], cardio:[], medidas:[], active:null, meta:{lastBackup:0,lastBackupCount:0}};
+let S = {custom:[], routines:[], sessions:[], cardio:[], medidas:[], agua:[], active:null, meta:{lastBackup:0,lastBackupCount:0}};
 let view = "treinar";
 let editingId = null;
 let picker = null;          // {mode:"routine"|"workout"|"swap", q, muscle}
@@ -711,6 +718,7 @@ async function flush(){
   try { await store.set(KEY, v); } catch(e){ console.error("Não foi possível salvar", e); }
   if(storageMode!=="navegador") mirror(v);   // segunda cópia, quando o navegador permitir
   try{ ponteLista(); }catch(e){}              // atualiza o relógio (só age dentro do app Treino)
+  try{ ponteAgua(); }catch(e){}               // e o widget de água do celular
 }
 /* pede ao navegador para não descartar os dados por falta de uso */
 (async function persistir(){
@@ -728,6 +736,7 @@ async function load(){
       if(!Array.isArray(S.sessions)) S.sessions=[];
       if(!Array.isArray(S.cardio)) S.cardio=[];
       if(!Array.isArray(S.medidas)) S.medidas=[];
+      if(!Array.isArray(S.agua)) S.agua=[];
       if(!S.meta) S.meta={lastBackup:0,lastBackupCount:0};
     }
   } catch(e){
@@ -1115,6 +1124,7 @@ const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido
 function migrar(){
   if(!Array.isArray(S.cardio)) S.cardio=[];
   if(!Array.isArray(S.medidas)) S.medidas=[];
+  if(!Array.isArray(S.agua)) S.agua=[];
   if(!Array.isArray(S.custom)) S.custom=[];
   if(!Array.isArray(S.sessions)) S.sessions=[];
   if(!Array.isArray(S.routines)) S.routines=[];
@@ -1126,7 +1136,15 @@ function migrar(){
     se.entries = (Array.isArray(se.entries) ? se.entries : []).filter(en => obj(en) && en.exId);
     se.entries.forEach(en => { if(!Array.isArray(en.sets)) en.sets=[]; en.sets = en.sets.filter(obj); });
     if(typeof se.name!=="string") se.name = "Treino";
+    ["fcMedia","fcMax","fcMin"].forEach(k => {   // frequência cardíaca do treino (vinda do relógio): só números plausíveis
+      if(!(k in se)) return;
+      const v = parseInt(se[k],10);
+      if(v>=30 && v<=230) se[k]=v; else delete se[k];
+    });
   });
+  // água (aba Dieta): registro sem horário ou com volume fora de 1–5000 ml é descartado
+  S.agua = S.agua.filter(a => obj(a) && typeof a.t==="number" && a.t>0).map(a => ({id: typeof a.id==="string" && a.id ? a.id : uid(), ml: Math.round(+a.ml), t: a.t}))
+    .filter(a => a.ml>=1 && a.ml<=5000).sort((a,b)=>a.t-b.t).slice(-5000);
   S.medidas = S.medidas.filter(obj).filter(r => { if(!obj(r.valores)) r.valores={}; return typeof r.t==="number"; });
   S.cardio = S.cardio.filter(c => obj(c) && typeof c.t==="number");
   S.cardio.forEach(c => {   // registro antigo/quebrado: sem modalidade vira "Outro", minutos viram número
@@ -1144,6 +1162,10 @@ function migrar(){
   S.routines = S.routines.filter(obj);
   if(S.active && (!obj(S.active) || !Array.isArray(S.active.entries))) S.active=null;
   if(S.active) S.active.entries = S.active.entries.filter(en => obj(en) && en.exId && Array.isArray(en.sets));
+  if(S.active && "fc" in S.active){   // leituras de FC do treino em andamento: pares {t,bpm} plausíveis, em ordem
+    S.active.fc = (Array.isArray(S.active.fc) ? S.active.fc : []).filter(x => obj(x) && x.t>0 && x.bpm>=30 && x.bpm<=230)
+      .map(x => ({t: Math.round(x.t), bpm: Math.round(x.bpm)})).sort((a,b)=>a.t-b.t).slice(-4000);
+  }
   S.sessions.sort((a,b)=>(a.end||a.start||0)-(b.end||b.start||0));
   const arrumaSets = en => {
     if(!en || !Array.isArray(en.sets)) return;
@@ -2329,7 +2351,7 @@ function renderTop(){
       <button class="btn primary" data-act="finish">Concluir</button></div>`;
   } else {
     const titles={treinar:"Treino",historico:"Histórico",progresso:"Progresso",
-                  edit:"Editar dia",config:"Configurações",calendario:"Calendário",cardio:"Cardio",medidas:"Medidas"};
+                  edit:"Editar dia",config:"Configurações",calendario:"Calendário",cardio:"Cardio",medidas:"Medidas",dieta:"Dieta"};
     html = `<div class="toprow">`;
     if(view==="edit") html += `<button class="btn ghost sm" data-act="voltarEdit" aria-label="Voltar"
         style="font-size:20px;line-height:1;padding:2px 8px 2px 0">←</button>`;
@@ -2463,7 +2485,7 @@ function vTreinar(){
         <div class="grow" data-act="openSession" data-id="${se.id}" role="button" tabindex="0"
           aria-expanded="${aberto?"true":"false"}" style="cursor:pointer">
           <h3 class="ellip">${esc(se.name)}</h3>
-          <p class="muted" style="font-size:13px">${dateLabel(se.end||se.start)} · ${pl(doneSets(se.entries),"série","séries")}&nbsp;${chev(aberto)}</p></div>
+          <p class="muted" style="font-size:13px">${dateLabel(se.end||se.start)} · ${pl(doneSets(se.entries),"série","séries")}${se.fcMedia>0 ? " · ♥ "+se.fcMedia+" bpm" : ""}&nbsp;${chev(aberto)}</p></div>
         <button class="btn sm" data-act="repeat" data-id="${se.id}">Repetir</button></div>
         ${aberto ? `<div class="sep"></div>` + listaExercicios(se, false) : ""}</div>`;
     });
@@ -2830,6 +2852,14 @@ function gruposDaSessao(se){
   return Object.entries(m).sort((a,b)=>b[1]-a[1]);
 }
 
+/* Resumo da FC do treino: média/mín/máx das leituras entre o início e o fim (precisa de ao menos 3 leituras). */
+function resumoFc(lista, ini, fim){
+  if(!Array.isArray(lista)) return {};
+  const v = lista.filter(x => x && x.t>=ini-120000 && x.t<=fim+60000 && x.bpm>=30 && x.bpm<=230).map(x=>x.bpm);
+  if(v.length<3) return {};
+  return {fcMedia: Math.round(v.reduce((a,b)=>a+b,0)/v.length), fcMax: Math.max(...v), fcMin: Math.min(...v)};
+}
+
 function cardSessao(se, aberto){
   const grupos = gruposDaSessao(se).slice(0,6);
   return `<div class="card stack">
@@ -2837,7 +2867,7 @@ function cardSessao(se, aberto){
       <div class="grow" data-act="openSession" data-id="${se.id}" role="button" tabindex="0"
         aria-expanded="${aberto?"true":"false"}" style="cursor:pointer">
         <h3 class="ellip">${esc(se.name)}</h3>
-        <p class="muted" style="font-size:13px">${dateLabel(se.end||se.start)} · ${dur((se.end||se.start)-se.start)} · ${pl(doneSets(se.entries),"série","séries")}&nbsp;${chev(aberto)}</p>
+        <p class="muted" style="font-size:13px">${dateLabel(se.end||se.start)} · ${dur((se.end||se.start)-se.start)} · ${pl(doneSets(se.entries),"série","séries")}${se.fcMedia>0 ? " · ♥ "+se.fcMedia+(se.fcMax>0 ? " (máx "+se.fcMax+")" : "")+" bpm" : ""}&nbsp;${chev(aberto)}</p>
         ${grupos.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
           ${grupos.map(([g,n])=>`<span class="tag mus">${esc(g)} ${n}</span>`).join("")}</div>` : ""}
       </div>
@@ -3135,6 +3165,52 @@ function vHistorico(){
   } else if(total>15){
     h += `<p class="muted stack" style="font-size:12.5px;text-align:center">${total} treinos registrados.</p>`;
   }
+  return h;
+}
+
+/* ---------- aba Dieta: água ----------
+   S.agua = [{id, ml, t}] (um registro por gole/garrafa; t = horário em ms) · S.meta.aguaMeta = meta diária em ml.
+   O widget de água do app Treino (celular) soma aqui pela ponte (ponteReceberAgua) e mostra o total de hoje. */
+const AGUA_META_PADRAO = 3500;
+const AGUA_BOTOES = [200,300,500,750,1000];            // os mesmos botões do widget
+const AGUA_METAS = [2000,2500,3000,3500,4000,4500,5000];
+const diaLocal = ts => { const d=new Date(ts); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const fmtL = ml => ml<1000 ? ml+" ml" : (ml/1000).toLocaleString("pt-BR",{maximumFractionDigits:2})+" L";
+function aguaMeta(){ const m=Math.round(+(S.meta && S.meta.aguaMeta)); return m>=500 && m<=10000 ? m : AGUA_META_PADRAO; }
+function aguaDoDia(dia){ let s=0; S.agua.forEach(a => { if(diaLocal(a.t)===dia) s+=a.ml; }); return s; }
+function vDieta(){
+  const hoje=diaLocal(Date.now()), meta=aguaMeta();
+  const lista=S.agua.filter(a => diaLocal(a.t)===hoje).sort((a,b)=>b.t-a.t);
+  const tot=lista.reduce((s,a)=>s+a.ml,0);
+  const pct=Math.min(100,Math.round(tot*100/meta));
+  const hora = ts => new Date(ts).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  let h=`<div class="card stack">
+    <div class="between"><h3>Água hoje</h3><span class="muted tnum" style="font-size:13px">meta ${fmtL(meta)}</span></div>
+    <div class="agua-total">${fmtL(tot)}</div>
+    <div class="agua-barra ${tot>=meta?"ok":""}" role="progressbar" aria-label="Água de hoje" aria-valuemin="0" aria-valuemax="${meta}" aria-valuenow="${Math.min(tot,meta)}"><i style="width:${pct}%"></i></div>
+    <p class="muted" style="font-size:13px;margin-top:6px">${tot>=meta ? "Meta do dia batida." : "Faltam "+fmtL(meta-tot)+" para a meta."}</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+      ${AGUA_BOTOES.map(ml=>`<button class="btn" data-act="aguaAdd" data-ml="${ml}">+ ${fmtL(ml)}</button>`).join("")}</div>
+  </div>`;
+  if(lista.length){
+    h+=`<div class="card stack"><div class="between"><h3>Hoje</h3><button class="btn sm" data-act="aguaDesfazer">Desfazer o último</button></div>
+      ${lista.slice(0,12).map(a=>`<div class="between" style="padding:5px 0;font-size:14px"><span class="muted tnum">${hora(a.t)}</span><span class="tnum">${fmtL(a.ml)}</span></div>`).join("")}
+      ${lista.length>12 ? `<p class="muted" style="font-size:12.5px">e mais ${lista.length-12}.</p>` : ""}</div>`;
+  }
+  let dias="";
+  for(let n=0;n<7;n++){
+    const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n);
+    const v=aguaDoDia(diaLocal(d.getTime()));
+    const nome = n===0 ? "Hoje" : n===1 ? "Ontem" : d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}).replace(".","");
+    dias+=`<div class="agua-dia"><span class="muted">${nome}</span>
+      <div class="agua-barra ${v>=meta?"ok":""}"><i style="width:${Math.min(100,Math.round(v*100/meta))}%"></i></div>
+      <span class="tnum" style="text-align:right">${fmtL(v)}</span></div>`;
+  }
+  h+=`<div class="card stack"><h3>Últimos 7 dias</h3>${dias}</div>`;
+  h+=`<div class="card stack"><h3>Meta diária</h3>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">
+      ${AGUA_METAS.map(m=>`<button class="chip ${m===meta?"on":""}" data-act="aguaMeta" data-ml="${m}">${fmtL(m)}</button>`).join("")}</div>
+    <p class="muted" style="font-size:12.5px;margin-top:8px">Os mesmos botões de água aparecem no widget do app Treino, no celular.</p></div>`;
   return h;
 }
 
@@ -3677,16 +3753,17 @@ const ICONES_NAV = {
   cardio:   '<path d="M3 12h4l2.2-4.5L13 17l2.3-5H21"/>',
   historico:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   progresso:'<path d="M4 19.5h16"/><path d="M5 15.5l4.5-4.5 3.5 3L19 8"/><path d="M15 8h4v4"/>',
-  medidas:  '<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4.5M15 8v3M18.5 8v2"/>'
+  medidas:  '<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4.5M15 8v3M18.5 8v2"/>',
+  dieta:    '<path d="M12 3.5c3.3 4.1 5.5 6.9 5.5 9.6a5.5 5.5 0 0 1-11 0c0-2.7 2.2-5.5 5.5-9.6z"/>'
 };
 function renderNav(){
-  const items=[["treinar","Treino"],["cardio","Cardio"],["historico","Histórico"],["progresso","Progresso"],["medidas","Medidas"]];
+  const items=[["treinar","Treino"],["cardio","Cardio"],["historico","Histórico"],["progresso","Progresso"],["medidas","Medidas"],["dieta","Dieta"]];
   $("#nav").innerHTML = items.map(([k,l]) =>
     `<button class="${view===k||(view==="edit"&&k==="treinar")||((view==="config"||view==="calendario")&&k===voltarPara)?"on":""}" ${view===k?'aria-current="page"':""} data-act="nav" data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES_NAV[k]}</svg><span>${l}</span></button>`).join("");
 }
 
 function render(){
-  if(!["treinar","edit","historico","progresso","config","calendario","cardio","medidas"].includes(view)) view="treinar";
+  if(!["treinar","edit","historico","progresso","config","calendario","cardio","medidas","dieta"].includes(view)) view="treinar";
   const act=document.activeElement;
   const fk = act && act.dataset ? act.dataset.k : null;
   renderTop();
@@ -3694,7 +3771,8 @@ function render(){
                view==="config" ? vConfig() :
                view==="calendario" ? vCalendario() :
                view==="cardio" ? vCardio() :
-               view==="medidas" ? vMedidas() : vProgresso();
+               view==="medidas" ? vMedidas() :
+               view==="dieta" ? vDieta() : vProgresso();
   $("#view").innerHTML = body;
   renderNav(); renderFloat(); renderOffline();
   if(fk){ const el=document.querySelector(`[data-k="${fk}"]`);
@@ -3846,7 +3924,9 @@ function finish(){
   const agora = Date.now();
   const ultima = Math.max(0, ...a.entries.flatMap(en=>en.sets.filter(s=>s.done && Number.isFinite(s.ts)).map(s=>s.ts)));
   const esquecido = ultima > a.start && agora - ultima > FOLGA_FIM_MS;
-  S.sessions.push({id:uid(), routineId:a.routineId, programa:(a.routineId&&programaDaRotina(a.routineId))||a.programa||undefined, name:a.name, start:a.start, end: esquecido ? ultima : agora, entries});
+  const sessao={id:uid(), routineId:a.routineId, programa:(a.routineId&&programaDaRotina(a.routineId))||a.programa||undefined, name:a.name, start:a.start, end: esquecido ? ultima : agora, entries};
+  Object.assign(sessao, resumoFc(a.fc, a.start, sessao.end));   // frequência cardíaca do relógio, se houve
+  S.sessions.push(sessao);
   if(esquecido) toast("Duração ajustada: o treino terminou na última série marcada.");
   histProg = S.sessions[S.sessions.length-1].programa || null;   // abre o histórico onde o treino entrou
   S.active=null; restEnd=0; exMenu=null; progSheet=null; picker=null; resumoEx=null; dobrado.clear(); ultimoMexido=null; naSessao=false; focoIdx=0; view="historico"; wake(false); save(); render();
@@ -3910,6 +3990,14 @@ document.addEventListener("click", ev => {
   switch(a){
     case "nav": if(view==="edit") syncRoutineName(); if(t.dataset.v!=="historico"){ histLimite=15; histProg=null; } view=t.dataset.v;
       S.meta=Object.assign({},S.meta||{},{aba:view}); save(); render(); break;
+    case "aguaAdd": { const ml=Math.round(+t.dataset.ml); if(!(ml>=1 && ml<=5000)) break;
+      S.agua.push({id:uid(), ml, t:Date.now()}); save(); render();
+      toast("+ "+fmtL(ml)+" · "+fmtL(aguaDoDia(diaLocal(Date.now())))+" hoje"); break; }
+    case "aguaDesfazer": { const hoje=diaLocal(Date.now());
+      const ult=S.agua.filter(a => diaLocal(a.t)===hoje).sort((a,b)=>b.t-a.t)[0]; if(!ult) break;
+      S.agua=S.agua.filter(a => a!==ult); save(); render(); toast("Removido: "+fmtL(ult.ml)+"."); break; }
+    case "aguaMeta": { const m=Math.round(+t.dataset.ml); if(!(m>=500 && m<=10000)) break;
+      S.meta=Object.assign({}, S.meta||{}, {aguaMeta:m}); save(); render(); break; }
     case "dlgSim": { const fn=dialogo && dialogo.fn; dialogo=null; renderFloat(); if(fn) fn(); break; }
     case "dlgNao": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       dialogo=null; renderFloat(); break;
@@ -4505,9 +4593,12 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
    Só existe quando o site roda dentro do app Treino (WebView). No Chrome/PWA, window.TreinoPonte
    não existe: PONTE é null e nada abaixo faz nada.
    - pagina -> casca: {t:"pronto"} · {t:"confirmar",uuids} · {t:"exercicios",ativo,treino,lista} · {t:"tema",cor}
+                      {t:"aguaHoje",dia:"AAAA-MM-DD",ml,meta,garrafas:[{nome,ml}]}  (total de hoje, para o widget de água)
      (lista: id, nome, descansoSeg, feitas, total + sugCarga/sugReps = sugestão da próxima série, 0 = nenhuma)
    - casca -> pagina: {t:"series",itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
                       {t:"cardios",itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}  (cardio feito no relógio)
+                      {t:"agua",itens:[{uuid,ml,timestamp}]}  (toque no widget de água; entra em S.agua e é confirmado)
+                      {t:"fc",itens:[{timestamp,bpm}]}  (FC do relógio no treino em andamento; sem uuid e sem confirmação)
    Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
    botão ✓. NÃO inicia o descanso da página: quem conta e vibra é o relógio.
    Sem treino em andamento, ou exercício fora dele, a série fica na fila da casca (não é confirmada). */
@@ -4588,6 +4679,57 @@ function ponteReceberCardios(itens){
   if(aplicados){ save(); render(); toast(aplicados===1 ? "Cardio do relógio registrado." : aplicados+" cardios do relógio registrados."); }
   if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
 }
+/* Água do widget: cada toque vira um registro em S.agua (aba Dieta), no dia do timestamp. Item inválido também é confirmado. */
+function ponteAplicarAgua(it){
+  const vistos = Array.isArray(S.meta && S.meta.aguaRelogio) ? S.meta.aguaRelogio : [];
+  if(vistos.includes(it.uuid)) return "dup";
+  const ml = Math.round(+it.ml), t = Math.min(+it.timestamp, Date.now());
+  if(!(ml>=1 && ml<=5000) || !(t>0)) return "dup";   // inválido: não registra, mas confirma para sair da fila
+  S.agua.push({id: uid(), ml, t});
+  S.meta = Object.assign({}, S.meta||{}, {aguaRelogio: vistos.concat(it.uuid).slice(-300)});
+  return "ok";
+}
+function ponteReceberAgua(itens){
+  if(!Array.isArray(itens) || !itens.length) return;
+  const confirmar = []; let aplicados = 0;
+  itens.forEach(it => {
+    if(!it || typeof it.uuid!=="string") return;
+    const r = ponteAplicarAgua(it);
+    if(r==="ok"){ aplicados++; confirmar.push(it.uuid); } else if(r==="dup") confirmar.push(it.uuid);
+  });
+  if(aplicados){ save(); render(); ponteAgua(); }   // o novo total sai ANTES da confirmação (o widget não pisca)
+  if(confirmar.length) ponteEnviar({t:"confirmar", uuids:confirmar});
+}
+/* Água de hoje + botões para o widget (enviada quando muda e quando a página volta para a frente). */
+let ponteAguaUltima = "";
+const AGUA_GARRAFAS = [{nome:"Copo",ml:200},{nome:"Copo grande",ml:300},{nome:"Garrafa",ml:500},{nome:"Garrafa grande",ml:750},{nome:"Litro",ml:1000}];
+function ponteAgua(forcar){
+  if(!PONTE) return;
+  const dia = diaLocal(Date.now());
+  const msg = {t:"aguaHoje", dia, ml: aguaDoDia(dia), meta: aguaMeta(), garrafas: AGUA_GARRAFAS};
+  const txt = JSON.stringify(msg);
+  if(txt===ponteAguaUltima && !forcar) return;
+  ponteAguaUltima = txt; ponteEnviar(msg);
+}
+/* FC do relógio durante o treino: guarda em S.active.fc (a primeira leitura de cada 5 s). Sem treino, no futuro,
+   mais de 2 min antes do início ou fora de 30–230 bpm: ignora. Ao concluir o treino vira média/máx (resumoFc). */
+function ponteReceberFc(itens){
+  const a = S.active;
+  if(!a || !Array.isArray(itens) || !itens.length) return;
+  const agora = Date.now();
+  const lista = Array.isArray(a.fc) ? a.fc : (a.fc = []);
+  let ultimo = lista.length ? lista[lista.length-1].t : 0, mudou = false;
+  itens.filter(x => x && Number.isFinite(+x.timestamp) && Number.isFinite(+x.bpm))
+    .map(x => ({t: Math.round(+x.timestamp), bpm: Math.round(+x.bpm)}))
+    .sort((x,y) => x.t-y.t)
+    .forEach(x => {
+      if(x.bpm<30 || x.bpm>230) return;
+      if(x.t < (a.start||0)-120000 || x.t > agora+5000) return;
+      if(x.t-ultimo < 5000 || lista.length>=4000) return;
+      lista.push(x); ultimo = x.t; mudou = true;
+    });
+  if(mudou) save();
+}
 /* Cor de fundo atual (a mesma do theme-color): a casca pinta as faixas das barras do sistema com ela. */
 let ponteCor = "";
 function ponteTema(cor){
@@ -4597,16 +4739,18 @@ function ponteTema(cor){
 function ponteIniciar(){
   if(!PONTE) return;
   PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data);
-    if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens); }catch(e){} };
+    if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens);
+    else if(m && m.t==="agua") ponteReceberAgua(m.itens); else if(m && m.t==="fc") ponteReceberFc(m.itens); }catch(e){} };
   ponteEnviar({t:"pronto"});
   ponteLista();
+  ponteAgua(true);   // total de hoje para o widget de água
   aplicarTema();   // reenvia a cor de fundo atual à casca
-  document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible") ponteEnviar({t:"pronto"}); });
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible"){ ponteEnviar({t:"pronto"}); ponteAgua(true); } });
 }
 
 load().then(() => {
   const aba = S.meta && S.meta.aba;
-  if(["treinar","cardio","historico","progresso","medidas"].includes(aba)) view = aba;
+  if(["treinar","cardio","historico","progresso","medidas","dieta"].includes(aba)) view = aba;
   aplicarTema(); render(); if(S.active) wake(true);
   ponteIniciar();
 });

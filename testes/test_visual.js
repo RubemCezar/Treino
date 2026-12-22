@@ -19,7 +19,7 @@ const {build,esperar,clique,txt,mem,t,fim} = require("./harness.js");
   const q=s=>w.document.querySelector(s), qa=s=>[...w.document.querySelectorAll(s)];
 
   // barra de baixo com ícone e nome
-  t(qa("#nav button").length===5 && qa("#nav button svg").length===5, "barra com 5 abas, cada uma com ícone");
+  t(qa("#nav button").length===6 && qa("#nav button svg").length===6, "barra com 6 abas, cada uma com ícone");
   t(qa("#nav svg").every(s=>s.getAttribute("aria-hidden")==="true"), "ícones escondidos do leitor de tela (o nome já diz)");
   t(/Treino/.test(q('#nav [data-v="treinar"]').textContent), "aba mantém o nome");
 

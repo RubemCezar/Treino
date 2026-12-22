@@ -3,7 +3,7 @@ const {build,esperar,clique,digitar,txt,mem,t,fim} = require("./harness.js");
   console.log("== aba Medidas ==");
   const dom=build(); const w=dom.window; await esperar(150);
   const nav=[...w.document.querySelectorAll('nav button')].map(b=>b.textContent);
-  t(nav.length===5 && nav.includes("Medidas"),"barra com 5 abas incluindo Medidas ("+nav.join("/")+")");
+  t(nav.length===6 && nav.includes("Medidas") && nav.includes("Dieta"),"barra com 6 abas incluindo Medidas e Dieta ("+nav.join("/")+")");
   clique(w,'[data-act="nav"][data-v="medidas"]'); await esperar(30);
   t(/Nenhuma medida registrada/.test(txt(w)),"estado vazio explica a aba");
 
