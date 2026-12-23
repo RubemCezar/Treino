@@ -16,11 +16,11 @@ async function abrir(ex,ponte){ mem.clear(); mem.set("treino:v1",base(ex)); cons
   console.log("== aba e água ==");
   let a=await abrir();
   t($$(a,"nav button").length===6 && txt(a.w).includes("Dieta"),"nav tem 6 abas, com Dieta");
-  t(txt(a.w).includes("0 ml de 3 L"),"começa em 0 ml de 3 L: "+txt(a.w).slice(0,120));
+  t(txt(a.w).includes("0 ml de 3,5 L"),"começa em 0 ml de 3,5 L: "+txt(a.w).slice(0,120));
   clique(a.w,'[data-act="aguaAdd"][data-ml="750"]'); await esperar(500);
-  t(txt(a.w).includes("750 ml de 3 L"),"+garrafa 750 ml soma");
+  t(txt(a.w).includes("750 ml de 3,5 L"),"+garrafa 750 ml soma");
   clique(a.w,'[data-act="aguaAdd"][data-ml="500"]'); await esperar(500);
-  t(txt(a.w).includes("1,25 L de 3 L"),"1,25 L formatado");
+  t(txt(a.w).includes("1,25 L de 3,5 L"),"1,25 L formatado");
   t(ler().agua.length===2 && ler().agua.reduce((x,r)=>x+r.ml,0)===1250,"salvou 2 registros (1250 ml)");
   digitar(a.w,$(a,"#aguaOutro"),"330"); clique(a.w,'[data-act="aguaOutro"]'); await esperar(500);
   t(ler().agua.length===3 && txt(a.w).includes("1,58 L"),"outro valor 330 ml: "+ (txt(a.w).match(/[\d,]+ L de/)||[])[0]);
@@ -113,7 +113,7 @@ async function abrir(ex,ponte){ mem.clear(); mem.set("treino:v1",base(ex)); cons
   console.log("== ponte (widget) ==");
   a=await abrir({agua:[{id:"a",t:Date.now(),ml:500}]},true);
   let env=a.enviados.filter(m=>m.t==="aguaHoje"); const u=env[env.length-1];
-  t(u && u.ml===500 && u.meta===3000 && u.garrafas.length===5 && /^\d{4}-\d\d-\d\d$/.test(u.dia),"página informa o total de hoje ao widget");
+  t(u && u.ml===500 && u.meta===3500 && u.garrafas.length===5 && /^\d{4}-\d\d-\d\d$/.test(u.dia),"página informa o total de hoje ao widget");
   const n0=a.enviados.length; a.ponte.onmessage({data:JSON.stringify({t:"agua",itens:[{uuid:"u1",ml:750,timestamp:Date.now()-1000},{uuid:"u2",ml:250,timestamp:Date.now()-500}]})}); await esperar(600);
   t(ler().agua.length===3 && ler().agua.reduce((x,r)=>x+r.ml,0)===1500,"widget soma 750+250");
   const conf=a.enviados.filter(m=>m.t==="confirmar").pop(); t(conf && conf.uuids.length===2,"confirma os dois uuids");
@@ -158,8 +158,8 @@ async function abrir(ex,ponte){ mem.clear(); mem.set("treino:v1",base(ex)); cons
   t(s.refeicoes.length===2 && s.refeicoes[0].nome==="Refeição" && s.refeicoes[0].kcal===undefined && s.refeicoes[0].p===undefined && s.refeicoes[0].c===undefined && s.refeicoes[0].g===20,"refeição: nome padrão, números ruins descartados, bom mantido");
   t(s.refeicoes[1].nome==="Pizza","nome aparado");
   t(s.meta.dieta.metaAgua===undefined && s.meta.dieta.garrafas.length===1 && s.meta.dieta.garrafas[0].nome==="Boa","config: meta ruim some, garrafas ruins saem");
-  const tx=txt(a.w); t(!tx.includes("NaN") && !tx.includes("undefined") && tx.includes("300 ml de 3 L"),"tela sem NaN e com meta padrão");
+  const tx=txt(a.w); t(!tx.includes("NaN") && !tx.includes("undefined") && tx.includes("300 ml de 3,5 L"),"tela sem NaN e com meta padrão");
   mem.clear(); mem.set("treino:v1",base({meta:{aba:"dieta",dieta:"lixo"}})); a=app(false); await esperar(300);
-  t(!txt(a.w).includes("NaN") && txt(a.w).includes("de 3 L"),"meta.dieta inválida cai no padrão");
+  t(!txt(a.w).includes("NaN") && txt(a.w).includes("de 3,5 L"),"meta.dieta inválida cai no padrão");
   fim();
 })();

@@ -1,0 +1,82 @@
+# Monta o APK da casca (app Treino do celular) a cada mudanca em casca/ e publica numa Release.
+# O app instalado confere as Releases ao abrir e mostra o botao "Atualizar versao".
+# Segredos necessarios (Settings > Secrets and variables > Actions):
+#   KEYSTORE_B64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD  (a MESMA chave do app ja instalado)
+name: Casca (APK)
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'casca/**'
+      - '.github/workflows/casca.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: casca
+  cancel-in-progress: false
+
+env:
+  # Impressao digital (SHA-256) do certificado do app instalado: o APK so e publicado se for assinado com ele.
+  CERT_ESPERADO: ba981baa126aff22b7e662c456cf719734d9ed038e6d6eae731dcf95ae3dade9
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Numero da versao
+        run: echo "VERSAO=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Chave de assinatura
+        working-directory: casca
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set +x
+          test -n "$KEYSTORE_B64" || { echo "Segredo KEYSTORE_B64 ausente"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > treino.jks
+          {
+            echo "storeFile=treino.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Testes e APK
+        working-directory: casca
+        run: gradle --no-daemon testDebugUnitTest assembleRelease -PversionCode="$VERSAO" -PversionName="1.$VERSAO"
+
+      - name: Conferir a assinatura
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs casca/app/build/outputs/apk/release/app-release.apk | tee /tmp/cert.txt
+          grep -i "SHA-256 digest" /tmp/cert.txt | grep -qi "$CERT_ESPERADO" || { echo "Assinatura diferente da esperada: APK NAO publicado"; exit 1; }
+
+      - name: Publicar a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp casca/app/build/outputs/apk/release/app-release.apk casca.apk
+          gh release create "casca-v$VERSAO" casca.apk --title "Casca v$VERSAO" \
+            --notes "APK do app Treino (casca). Commit ${GITHUB_SHA::7}."
+
+      - name: Apagar a chave do disco
+        if: always()
+        run: rm -f casca/treino.jks casca/keystore.properties

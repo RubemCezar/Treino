@@ -9,13 +9,13 @@ const PLANO="# Café 00:00\nPão 50 g | Tapioca 50 g | Cuscuz 100 g\nOvo 2 un\n\
   t(txt(a.w).includes("Minha dieta") && txt(a.w).includes("Colar dieta"),"cartão vazio");
   clique(a.w,'[data-act="abrirPlano"]'); await esperar(100);
   digitar(a.w,$("#planoTxt"),PLANO); clique(a.w,'[data-act="salvarPlano"]'); await esperar(600);
-  const d=[...a.w.document.querySelectorAll("details")];
+  const d=[...a.w.document.querySelectorAll("details.plano-ref")];
   t(d.length===2 && d[0].open && !d[1].open,"duas refeições, a da vez aberta");
   t(txt(a.w).includes("ou Tapioca 50 g · ou Cuscuz 100 g"),"substituições");
   t(!$("details img"),"texto não vira HTML");
   t(JSON.parse(mem.get("treino:v1")).meta.plano===PLANO,"salvo nos dados do app");
   a=abrir(); await esperar(300);
-  t(a.w.document.querySelectorAll("details").length===2,"continua após reabrir");
+  t(a.w.document.querySelectorAll("details.plano-ref").length===2,"continua após reabrir");
   clique(a.w,'[data-act="abrirPlano"]'); await esperar(100);
   t($("#planoTxt").value===PLANO,"editar traz o texto");
   digitar(a.w,$("#planoTxt"),"  "); clique(a.w,'[data-act="salvarPlano"]'); await esperar(600);

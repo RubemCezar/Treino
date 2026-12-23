@@ -644,7 +644,7 @@ const GARRAFAS_PADRAO = [["Copo pequeno",200],["Copo",300],["Garrafa",500],["Gar
 function dietaCfg(){
   const d = (S.meta && S.meta.dieta) || {};
   return {
-    metaAgua: Number.isFinite(d.metaAgua) ? d.metaAgua : 3000,
+    metaAgua: Number.isFinite(d.metaAgua) ? d.metaAgua : 3500,
     metaKcal: Number.isFinite(d.metaKcal) ? d.metaKcal : 0,
     limiteLivres: Number.isFinite(d.limiteLivres) ? d.limiteLivres : 2,   // por semana; 0 = sem limite
     garrafas: Array.isArray(d.garrafas) ? d.garrafas : GARRAFAS_PADRAO.map(([nome,ml],i) => ({id:"pad"+i, nome, ml}))
@@ -690,6 +690,15 @@ function vDieta(){
         <button class="btn ghost sm" data-act="aguaRm" data-id="${r.id}" aria-label="Remover ${fmtMl(r.ml)} às ${horaDe(r.t)}">✕</button></div>`).join("")}
       <button class="btn sm" style="margin-top:6px" data-act="aguaDesfazer">Desfazer último</button></div>`:""}
   </div>`;
+  let dias="";
+  for(let n=0;n<7;n++){
+    const a0=diaIni(-n), a1=diaIni(1-n), v=S.agua.reduce((a,r)=>a+(r.t>=a0 && r.t<a1 ? r.ml : 0),0);
+    dias+=`<div style="display:grid;grid-template-columns:92px 1fr 62px;gap:10px;align-items:center;padding:6px 0;font-size:13.5px">
+      <span class="muted">${esc(rotuloDia(-n))}</span>
+      <div style="height:8px;border-radius:999px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.round(v*100/cfg.metaAgua))}%;background:var(${v>=cfg.metaAgua?"--green":"--blue"})"></div></div>
+      <span class="tnum" style="text-align:right">${fmtMl(v)}</span></div>`;
+  }
+  h+=`<details class="card stack"><summary style="cursor:pointer"><strong>Água nos últimos 7 dias</strong></summary>${dias}</details>`;
   h+=cartaoPlano();
   h+=`<div class="card stack"><div class="between"><h3>Refeições</h3><button class="btn primary sm" data-act="novaRef">+ Refeição</button></div>
     ${linhaLivres(cfg)}
@@ -734,7 +743,7 @@ function cartaoPlano(){
   const cab=`<div class="between"><h3>Minha dieta</h3><button class="btn ghost sm" data-act="abrirPlano">${refs.length?"Editar":"Colar dieta"}</button></div>`;
   if(!refs.length) return `<div class="card stack">${cab}<p class="muted" style="font-size:13.5px;margin-top:6px">Cole aqui o plano do nutricionista para consultar no dia.</p></div>`;
   const vez=dietaOff===0 ? refeicaoDaVez(refs) : -1;
-  return `<div class="card stack">${cab}${refs.map((r,i)=>`<details ${i===vez?"open":""} style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
+  return `<div class="card stack">${cab}${refs.map((r,i)=>`<details class="plano-ref" ${i===vez?"open":""} style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
       <summary style="cursor:pointer;min-height:28px"><strong>${esc(r.nome)}</strong>${r.hora?` <span class="muted tnum">· ${r.hora}</span>`:""}</summary>
       ${r.itens.map(op=>`<div style="margin-top:8px;font-size:14px">${esc(op[0])}${op.length>1?`<span class="muted" style="display:block;font-size:12.5px">ou ${esc(op.slice(1).join(" · ou "))}</span>`:""}</div>`).join("")}
     </details>`).join("")}</div>`;
@@ -1351,6 +1360,10 @@ function migrar(){
     se.entries = (Array.isArray(se.entries) ? se.entries : []).filter(en => obj(en) && en.exId);
     se.entries.forEach(en => { if(!Array.isArray(en.sets)) en.sets=[]; en.sets = en.sets.filter(obj); });
     if(typeof se.name!=="string") se.name = "Treino";
+    ["fcMedia","fcMax","fcMin"].forEach(k => {   // FC salva pela versão anterior da página (sem gráfico)
+      if(!(k in se)) return;
+      const v=parseInt(se[k],10); if(v>=30 && v<=230) se[k]=v; else delete se[k];
+    });
     if(se.fc!==undefined){   // frequência cardíaca do treino: só o formato certo e números plausíveis
       const f=se.fc;
       if(!obj(f) || !Array.isArray(f.p) || !fcValida(f.m) || !fcValida(f.x) || !fcValida(f.n)) delete se.fc;
@@ -1373,6 +1386,10 @@ function migrar(){
   });
   if(obj(S.meta) && S.meta.plano!==undefined){
     if(typeof S.meta.plano!=="string" || !S.meta.plano.trim()) delete S.meta.plano; else S.meta.plano=S.meta.plano.slice(0,PLANO_MAX);
+  }
+  if(obj(S.meta) && S.meta.aguaMeta!==undefined){   // meta de água da versão anterior da página
+    const m=Math.round(+S.meta.aguaMeta); delete S.meta.aguaMeta;
+    if(m>=500 && m<=10000){ const d=obj(S.meta.dieta)?S.meta.dieta:{}; if(d.metaAgua===undefined) S.meta.dieta=Object.assign({},d,{metaAgua:m}); }
   }
   if(S.meta && S.meta.dieta!==undefined){
     const d=S.meta.dieta;
@@ -1402,6 +1419,8 @@ function migrar(){
   S.routines = S.routines.filter(obj);
   if(S.active && (!obj(S.active) || !Array.isArray(S.active.entries))) S.active=null;
   if(S.active) S.active.entries = S.active.entries.filter(en => obj(en) && en.exId && Array.isArray(en.sets));
+  if(S.active && Array.isArray(S.active.fc))   // leituras {t,bpm} da versão anterior viram pares [t,bpm]
+    S.active.fc = S.active.fc.map(q => obj(q) && !Array.isArray(q) ? [q.t,q.bpm] : q);
   if(S.active && S.active.fc!==undefined)
     S.active.fc = Array.isArray(S.active.fc) ? S.active.fc.filter(q => Array.isArray(q) && Number.isFinite(q[0]) && fcValida(q[1])).slice(0,FC_LIM) : undefined;
   if(S.active && S.active.fc===undefined) delete S.active.fc;
@@ -3101,7 +3120,7 @@ function cardSessao(se, aberto){
       <div class="grow" data-act="openSession" data-id="${se.id}" role="button" tabindex="0"
         aria-expanded="${aberto?"true":"false"}" style="cursor:pointer">
         <h3 class="ellip">${esc(se.name)}</h3>
-        <p class="muted" style="font-size:13px">${dateLabel(se.end||se.start)} · ${dur((se.end||se.start)-se.start)} · ${pl(doneSets(se.entries),"série","séries")}&nbsp;${chev(aberto)}</p>
+        <p class="muted" style="font-size:13px">${dateLabel(se.end||se.start)} · ${dur((se.end||se.start)-se.start)} · ${pl(doneSets(se.entries),"série","séries")}${!se.fc && se.fcMedia>0 ? " · ♥ "+se.fcMedia+(se.fcMax>0 ? " (máx "+se.fcMax+")" : "")+" bpm" : ""}&nbsp;${chev(aberto)}</p>
         ${grupos.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
           ${grupos.map(([g,n])=>`<span class="tag mus">${esc(g)} ${n}</span>`).join("")}</div>` : ""}
       </div>
