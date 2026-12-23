@@ -818,7 +818,7 @@ async function flush(){
   const v = JSON.stringify(S);
   try { await store.set(KEY, v); } catch(e){ console.error("Não foi possível salvar", e); }
   if(storageMode!=="navegador") mirror(v);   // segunda cópia, quando o navegador permitir
-  try{ ponteLista(); ponteAgua(); }catch(e){}   // atualiza o relógio e o widget (só age dentro do app Treino)
+  try{ ponteLista(); ponteAgua(); ponteLivres(); }catch(e){}   // atualiza o relógio e o widget (só age dentro do app Treino)
 }
 /* pede ao navegador para não descartar os dados por falta de uso */
 (async function persistir(){
@@ -4858,11 +4858,13 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
    não existe: PONTE é null e nada abaixo faz nada.
    - pagina -> casca: {t:"pronto"} · {t:"confirmar",uuids} · {t:"exercicios",ativo,treino,lista} · {t:"tema",cor}
                       {t:"aguaHoje",dia,ml,meta,garrafas:[{nome,ml}]}  (total de água de hoje, para o widget)
+                      {t:"livresSemana",semana,n,limite}  (refeições livres da semana, para o widget)
      (lista: id, nome, descansoSeg, feitas, total + sugCarga/sugReps = sugestão da próxima série, 0 = nenhuma)
    - casca -> pagina: {t:"series",itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
                       {t:"cardios",itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}  (cardio feito no relógio)
                       {t:"fc",itens:[{timestamp,bpm}]}  (leituras de frequência cardíaca durante o treino; sem repetir)
                       {t:"agua",itens:[{uuid,ml,timestamp}]}  (água somada pelo widget; confirmada com "confirmar")
+                      {t:"abrir",tela:"refeicaoLivre"}  (toque no widget: abre o formulário já marcado como livre)
    Contrato completo para quem escreve a casca: CASCA.md.
    Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
    botão ✓. NÃO inicia o descanso da página: quem conta e vibra é o relógio.
@@ -4958,6 +4960,22 @@ function ponteAgua(){
   const txt=JSON.stringify(msg); if(txt===ponteAguaUltima) return;
   ponteAguaUltima=txt; ponteEnviar(msg);
 }
+/* Widget de refeição livre: a página informa o contador da semana; o toque no widget abre o formulário. */
+let ponteLivresUltima = "";
+function ponteLivres(){
+  if(!PONTE) return;
+  const d=new Date(diaIni(0)); d.setDate(d.getDate()-((d.getDay()+6)%7));   // segunda-feira desta semana
+  const semana=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const msg={t:"livresSemana",semana,n:livresDaSemana(0),limite:dietaCfg().limiteLivres};
+  const txt=JSON.stringify(msg); if(txt===ponteLivresUltima) return;
+  ponteLivresUltima=txt; ponteEnviar(msg);
+}
+function ponteAbrirLivre(){
+  view="dieta"; dietaOff=0;
+  if(!formRef) formRef={t:Date.now(), nome:"", kcal:"", p:"", c:"", g:"", livre:true};
+  render();
+  const e=document.getElementById("rNome"); if(e) e.focus();
+}
 function ponteReceberAgua(itens){
   if(!Array.isArray(itens) || !itens.length) return;
   const vistos = Array.isArray(S.meta && S.meta.aguaRelogio) ? S.meta.aguaRelogio.slice() : [];
@@ -4983,12 +5001,13 @@ function ponteIniciar(){
   PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data);
     if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens);
     else if(m && m.t==="agua") ponteReceberAgua(m.itens);
+    else if(m && m.t==="abrir" && m.tela==="refeicaoLivre") ponteAbrirLivre();
     else if(m && m.t==="fc") fcReceber(m.itens); }catch(e){} };
   ponteEnviar({t:"pronto"});
-  ponteLista(); ponteAgua();
+  ponteLista(); ponteAgua(); ponteLivres();
   aplicarTema();   // reenvia a cor de fundo atual à casca
   document.addEventListener("visibilitychange", () => { if(document.visibilityState!=="visible") return;
-    ponteEnviar({t:"pronto"}); ponteAgua();               // depois da meia-noite o widget recebe o total do novo dia
+    ponteEnviar({t:"pronto"}); ponteAgua(); ponteLivres();               // depois da meia-noite o widget recebe o total do novo dia
     if(view==="dieta" && dietaOff===0) render(); });
 }
 

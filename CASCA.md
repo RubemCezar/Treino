@@ -17,6 +17,7 @@ Toda mensagem é um objeto JSON com o campo `t` (tipo).
 | `confirmar` | `uuids: string[]` | Itens recebidos e tratados. A casca **remove da fila** só esses uuids. Vale para `series`, `cardios` e `agua`. |
 | `exercicios` | `ativo, treino, lista:[{id,nome,descansoSeg,feitas,total,sugCarga,sugReps}]` | Lista do treino em andamento, para o relógio. `sugCarga`/`sugReps` = 0 significa sem sugestão. Só é reenviada quando muda. |
 | `tema` | `cor` (ex. `"#181C22"`) | Cor de fundo atual. A casca pinta a status bar e a barra de navegação com ela e escolhe ícones claros ou escuros pelo contraste. |
+| `livresSemana` | `semana:"AAAA-MM-DD", n, limite` | Refeições livres da semana (`semana` = a segunda-feira). `limite` 0 = sem limite. Enviada quando muda e quando a página volta para a frente. |
 | `aguaHoje` | `dia:"AAAA-MM-DD", ml, meta, garrafas:[{nome,ml}]` | Total de água de **hoje** e os botões configurados, para o widget. Enviada quando muda e quando a página volta para a frente. |
 
 ## Casca → página
@@ -26,6 +27,7 @@ Toda mensagem é um objeto JSON com o campo `t` (tipo).
 | `series` | `{uuid, exId, exercicio, cargaKg, reps, timestamp}` | Preenche a próxima série de trabalho do exercício e marca ✓. Sem treino em andamento, ou exercício fora do treino: **não confirma** (o item fica na fila). |
 | `cardios` | `{uuid, tipo, min, timestamp, fcMedia, fcMax, fcMin}` | Registra o cardio. FC fora de 30–230 é descartada. |
 | `fc` | `{timestamp, bpm}` (sem uuid) | Guarda a leitura no treino em andamento. **Não há confirmação.** |
+| `abrir` | `tela:"refeicaoLivre"` (sem `itens`) | Abre a aba Dieta com o formulário de nova refeição já marcado como livre. |
 | `agua` | `{uuid, ml, timestamp}` | Soma a água no dia do `timestamp`. Item inválido também é confirmado, para sair da fila. |
 
 `timestamp` é sempre em **milissegundos** desde 1970 (`System.currentTimeMillis()`).
@@ -47,6 +49,10 @@ Toda mensagem é um objeto JSON com o campo `t` (tipo).
 - Mostre o total de `aguaHoje`. Se o `dia` for diferente de hoje, mostre 0. Some localmente os itens ainda na fila, para o número mudar na hora do toque.
 - Os botões do widget vêm de `aguaHoje.garrafas`. Antes da primeira mensagem, use os padrões da página (200, 300, 500, 750 e 1000 ml), ou só os que couberem no widget.
 - Limite: 1 a 5000 ml por item.
+
+**Widget de refeição livre**
+- Mostre "Livres: n de limite" (só `n` se `limite` for 0). Se `semana` não for a semana atual, mostre 0.
+- O widget não tem campo de texto: o botão "+ Livre" abre o app e manda `{t:"abrir",tela:"refeicaoLivre"}`. Se o app estava fechado, mande só depois de receber `pronto`. Não precisa de fila.
 
 **Tema**
 - Pinte as barras do sistema com a `cor` recebida. Antes da primeira mensagem, use a cor do tema do sistema.
