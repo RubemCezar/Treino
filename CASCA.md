@@ -54,5 +54,9 @@ Toda mensagem é um objeto JSON com o campo `t` (tipo).
 - Mostre "Livres: n de limite" (só `n` se `limite` for 0). Se `semana` não for a semana atual, mostre 0.
 - O widget não tem campo de texto: o botão "+ Livre" abre o app e manda `{t:"abrir",tela:"refeicaoLivre"}`. Se o app estava fechado, mande só depois de receber `pronto`. Não precisa de fila.
 
+**Foto da refeição**
+- A página usa `<input type="file" accept="image/*">`. No WebView isso só funciona se a casca implementar `WebChromeClient.onShowFileChooser`, oferecendo câmera e galeria, e devolver o resultado ao callback (inclusive `null` se o usuário cancelar).
+- A página chama `https://generativelanguage.googleapis.com` direto, então a WebView precisa de acesso à internet para esse endereço.
+
 **Tema**
 - Pinte as barras do sistema com a `cor` recebida. Antes da primeira mensagem, use a cor do tema do sistema.

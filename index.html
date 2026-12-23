@@ -721,6 +721,81 @@ function linhaLivres(cfg){
   const txt = lim ? `${n} de ${lim}${n>lim?` · ${n-lim} acima`:""}` : String(n);
   return `<p class="muted tnum" style="font-size:13px;margin-top:6px">Refeições livres ${dietaOff-((new Date(diaIni(dietaOff)).getDay()+6)%7)===-((new Date().getDay()+6)%7)?"nesta":"na"} semana: <strong style="color:var(${lim&&n>lim?"--red":"--ink"})">${txt}</strong></p>`;
 }
+/* ---------- estimativa pela foto (API Gemini) ----------
+   A chave é do próprio usuário e fica só neste aparelho, fora de S: não vai para o backup nem para o código.
+   A foto é reduzida, enviada ao Google e não é guardada. O resultado só preenche o formulário; quem salva é o usuário. */
+const IA_MODELO="gemini-3.5-flash", IA_KEY="treino:gemini";
+function iaCfg(){ try{ const o=JSON.parse(localStorage.getItem(IA_KEY)||"{}"); return {chave:typeof o.chave==="string"?o.chave:"", modelo:typeof o.modelo==="string"&&o.modelo?o.modelo:IA_MODELO}; }catch(e){ return {chave:"",modelo:IA_MODELO}; } }
+function iaGravar(o){ try{ localStorage.setItem(IA_KEY, JSON.stringify(Object.assign(iaCfg(),o))); return true; }catch(e){ return false; } }
+async function iaReduzir(file){
+  let blob=file;
+  try{
+    const bm=await createImageBitmap(file), k=Math.min(1, 1024/Math.max(bm.width,bm.height));
+    const cv=document.createElement("canvas"); cv.width=Math.round(bm.width*k); cv.height=Math.round(bm.height*k);
+    cv.getContext("2d").drawImage(bm,0,0,cv.width,cv.height);
+    blob=await new Promise(ok=>cv.toBlob(b=>ok(b||file),"image/jpeg",0.82));
+  }catch(e){}
+  const url=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result)); r.onerror=no; r.readAsDataURL(blob); });
+  return {mime: blob.type||"image/jpeg", dados: url.slice(url.indexOf(",")+1)};
+}
+function iaPedido(dica){
+  return "Estime a refeição da foto. Considere porções brasileiras e o óleo, molhos e coberturas que provavelmente foram usados. "
+    + (dica ? "Informação dada por quem comeu (use como verdade): "+dica+". " : "")
+    + 'Responda só com JSON: {"descricao":"nome curto em português, até 80 caracteres","itens":[{"alimento":"","porcao":"ex.: 150 g"}],"kcal":0,"p":0,"c":0,"g":0} '
+    + 'em que p, c e g são proteína, carboidrato e gordura em gramas, do prato todo. Se não houver comida na foto, responda {"erro":"sem comida"}.';
+}
+function iaLerResposta(j){
+  const txt=((((j||{}).candidates||[])[0]||{}).content||{}).parts;
+  const bruto=(Array.isArray(txt)?txt.map(x=>x&&x.text||"").join(""):"").replace(/^\s*```(?:json)?|```\s*$/g,"").trim();
+  const o=JSON.parse(bruto);
+  if(!o || o.erro) return null;
+  const n=(v,mx)=>{ const x=+v; return (v!==null && v!=="" && Number.isFinite(x) && x>=0 && x<=mx) ? Math.round(x) : ""; };
+  const r={nome:String(o.descricao||"").trim().slice(0,80), kcal:n(o.kcal,5000), p:n(o.p,500), c:n(o.c,500), g:n(o.g,500),
+    itens:(Array.isArray(o.itens)?o.itens:[]).filter(i=>i&&i.alimento).slice(0,10).map(i=>String(i.alimento).slice(0,40)+(i.porcao?" "+String(i.porcao).slice(0,20):""))};
+  return (r.kcal==="" && !r.itens.length) ? null : r;
+}
+async function iaEstimar(file){
+  const f=formRef, cfg=iaCfg(); if(!f || !file || !cfg.chave || f.ocupado) return;
+  lerFormRef(); f.ocupado=true; f.aviso=""; renderFloat();
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),45000);
+  let aviso="", r=null;
+  try{
+    const img=await iaReduzir(file);
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(cfg.modelo)+":generateContent",{
+      method:"POST", signal:ctrl.signal, headers:{"Content-Type":"application/json","x-goog-api-key":cfg.chave},
+      body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:img.mime,data:img.dados}},{text:iaPedido(String(f.nome||"").trim().slice(0,200))}]}],
+        generationConfig:{responseMimeType:"application/json"}})});
+    if(!res.ok) aviso = res.status===429 ? "Limite gratuito atingido. Tente mais tarde." :
+                        res.status===404 ? "Modelo não encontrado. Confira o nome em Ajustar." :
+                        (res.status===400||res.status===401||res.status===403) ? "O Google recusou o pedido. Confira a chave em Ajustar." :
+                        "O serviço falhou ("+res.status+"). Tente de novo.";
+    else { r=iaLerResposta(await res.json()); if(!r) aviso="Não consegui identificar comida na foto."; }
+  }catch(e){ aviso = e && e.name==="AbortError" ? "Demorou demais. Tente de novo." : "Não consegui estimar. Confira a internet e tente de novo."; }
+  clearTimeout(timer); f.ocupado=false;
+  if(formRef!==f) return;                       // o formulário foi fechado enquanto esperava
+  lerFormRef(); f.aviso=aviso;
+  if(r){
+    if(!String(f.nome||"").trim()) f.nome=r.nome;
+    Object.assign(f,{kcal:r.kcal,p:r.p,c:r.c,g:r.g}); f.itens=r.itens;
+    [["rNome","nome"],["r_kcal","kcal"],["r_p","p"],["r_c","c"],["r_g","g"]].forEach(([id,k])=>{ const e=document.getElementById(id); if(e) e.value=String(f[k]??""); });
+  }
+  renderFloat();
+}
+document.addEventListener("change", ev => {
+  if(ev.target && ev.target.id==="rFoto"){ const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(file) iaEstimar(file); }
+});
+function blocoFoto(f){
+  if(!iaCfg().chave) return `<div style="margin-bottom:12px"><p class="muted" style="font-size:12.5px">Para estimar pela foto, cole a sua chave da API Gemini (criada em aistudio.google.com). Ela fica só neste aparelho.</p>
+    <div class="row" style="gap:8px;margin-top:6px"><input class="field grow" id="iaChave" type="password" autocomplete="off" placeholder="Chave da API" aria-label="Chave da API Gemini">
+    <button class="btn" data-act="iaSalvarChave">Salvar</button></div></div>`;
+  return `<div style="margin-bottom:12px">
+    <label class="btn wide" style="display:block;text-align:center${f.ocupado?";opacity:.6":""}">${f.ocupado?"Analisando…":"📷 Estimar pela foto"}
+      <input type="file" id="rFoto" accept="image/*" ${f.ocupado?"disabled":""} style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    ${f.aviso?`<p role="alert" style="color:var(--red);font-size:12.5px;margin-top:6px">${esc(f.aviso)}</p>`:""}
+    ${f.itens&&f.itens.length?`<p class="muted" style="font-size:12.5px;margin-top:6px">Estimativa: ${esc(f.itens.join(", "))}. Pode errar bastante: confira antes de salvar.</p>`
+      :`<p class="muted" style="font-size:12px;margin-top:6px">A foto vai para o Google, que pode usá-la no plano gratuito. Escrever antes o que souber (ex.: “frango 150 g”) ajuda.</p>`}
+  </div>`;
+}
 function recentesRef(){
   const vistos=new Set(), out=[];
   [...S.refeicoes].sort((a,b)=>b.t-a.t).forEach(r => { const k=r.nome.toLowerCase(); if(!vistos.has(k) && out.length<6){ vistos.add(k); out.push(r); } });
@@ -3786,6 +3861,7 @@ function renderFloat(){
       <div class="body">
         ${!f.id && rec.length?`<p class="muted" style="font-size:12.5px">Repetir uma recente</p>
           <div class="row" style="flex-wrap:wrap;gap:6px;margin:6px 0 12px">${rec.map((r,i)=>`<button class="chip" data-act="refUsar" data-i="${i}">${esc(r.nome.length>26?r.nome.slice(0,25)+"…":r.nome)}</button>`).join("")}</div>`:""}
+        ${blocoFoto(f)}
         <label class="muted" style="font-size:12.5px">O que você comeu
           <input class="field" style="margin-top:4px" id="rNome" maxlength="80" placeholder="Ex.: arroz, frango e salada" value="${esc(f.nome||"")}"></label>
         <div class="row" style="gap:8px;margin-top:10px">
@@ -3813,6 +3889,12 @@ function renderFloat(){
         <label class="muted" style="font-size:12.5px;display:block;margin-top:10px">Refeições livres por semana (0 = sem limite)
           <input class="field" style="margin-top:4px" inputmode="numeric" id="cLivres" value="${esc(String(f.limiteLivres))}"></label>
         <button class="btn wide stack" data-act="salvarMetasDieta">Salvar metas</button>
+        <h3 style="margin-top:20px">Estimativa por foto</h3>
+        <p class="muted" style="font-size:12.5px;margin-top:2px">${iaCfg().chave?"Chave salva neste aparelho (não vai no backup).":"Sem chave. Cole-a no formulário de refeição."}</p>
+        <label class="muted" style="font-size:12.5px;display:block;margin-top:8px">Modelo
+          <input class="field" style="margin-top:4px" id="cModelo" value="${esc(iaCfg().modelo)}"></label>
+        <div class="row" style="gap:8px;margin-top:8px"><button class="btn" data-act="iaModelo">Salvar modelo</button>
+          ${iaCfg().chave?`<button class="btn ghost" data-act="iaRemover">Remover chave</button>`:""}</div>
         <h3 style="margin-top:20px">Garrafas e copos</h3>
         <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta.</p>
         <div style="margin-top:8px">${c.garrafas.map(g=>`<div class="between" style="padding:6px 0;border-top:1px solid var(--line)">
@@ -4237,6 +4319,13 @@ document.addEventListener("click", ev => {
       Object.assign(formRef,{nome:r.nome, livre:!!r.livre, kcal:r.kcal??"", p:r.p??"", c:r.c??"", g:r.g??""});
       [["rNome","nome"],["r_kcal","kcal"],["r_p","p"],["r_c","c"],["r_g","g"]].forEach(([eid,k]) => { const e=document.getElementById(eid); if(e) e.value=String(formRef[k]).replace(".",","); });   // o redesenho lê os campos antes de refazer a folha
       renderFloat(); break; }
+    case "iaSalvarChave": { const e=document.getElementById("iaChave"), v=e?e.value.trim():"";
+      if(v.length<20){ toast("Cole a chave inteira."); break; }
+      lerFormRef(); if(!iaGravar({chave:v})){ toast("Este aparelho não deixou guardar a chave."); break; } renderFloat(); toast("Chave salva neste aparelho."); break; }
+    case "iaRemover": iaGravar({chave:""}); renderFloat(); toast("Chave removida."); break;
+    case "iaModelo": { const e=document.getElementById("cModelo"), v=e?e.value.trim():"";
+      if(v && !/^[a-z0-9.\-]+$/i.test(v)){ toast("Nome de modelo inválido."); break; }
+      lerCfgDieta(); iaGravar({modelo:v||IA_MODELO}); renderFloat(); toast("Modelo salvo."); break; }
     case "refLivre": if(!formRef) break; lerFormRef(); formRef.livre=!formRef.livre; renderFloat(); break;
     case "fecharRef": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       formRef=null; renderFloat(); break;
