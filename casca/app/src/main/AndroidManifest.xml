@@ -26,6 +26,17 @@
 
         <receiver android:name=".InstalacaoReceiver" android:exported="false" />
 
+        <!-- Entrega a camera um endereco para gravar a foto da refeicao. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/arquivos" />
+        </provider>
+
         <!-- Widgets de agua (toque nos botoes -> fila -> pagina). Exportado por exigencia do widget; os toques levam uma senha por instalacao. -->
         <receiver android:name=".AguaWidgetGrande" android:exported="true" android:label="@string/widget_agua_grande">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
