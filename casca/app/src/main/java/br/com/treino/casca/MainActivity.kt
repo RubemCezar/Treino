@@ -2,6 +2,7 @@ package br.com.treino.casca
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
@@ -28,9 +29,11 @@ import android.widget.Button
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 
 /**
  * Casca do PWA: abre o site num WebView e faz a ponte com o relogio (ver PonteWeb).
@@ -50,10 +53,15 @@ class MainActivity : androidx.activity.ComponentActivity() {
         val resultado: Array<Uri>? = if (r.resultCode == RESULT_OK) {
             WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)
                 ?: r.data?.data?.let { arrayOf(it) }   // ACTION_VIDEO_CAPTURE devolve em data.data
+                ?: if (arquivoFoto().length() > 0) arrayOf(uriFoto()) else null   // foto tirada agora: vem no arquivo
         } else null
         seletorArquivo?.onReceiveValue(resultado)
         seletorArquivo = null
     }
+
+    /** Destino da foto tirada pela camera. Apagado antes de cada escolha: se tiver conteudo, e desta vez. */
+    private fun arquivoFoto() = File(File(cacheDir, "foto").apply { mkdirs() }, "refeicao.jpg")
+    private fun uriFoto(): Uri = FileProvider.getUriForFile(this, "$packageName.arquivos", arquivoFoto())
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -306,6 +314,16 @@ class MainActivity : androidx.activity.ComponentActivity() {
             seletorArquivo?.onReceiveValue(null)
             seletorArquivo = callback
             var intentSeletor = params.createIntent()
+            arquivoFoto().delete()
+            if (params.acceptTypes.any { it.startsWith("image") }) {   // foto: oferece a camera alem da galeria
+                val uri = uriFoto()
+                val camera = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                camera.clipData = ClipData.newRawUri("foto", uri)
+                intentSeletor = Intent.createChooser(intentSeletor, null)
+                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
+            }
             val querVideo = params.acceptTypes.any { it.startsWith("video") }
             if (querVideo) {   // "Filmar ou escolher video": oferece a camera alem da galeria
                 intentSeletor = Intent.createChooser(intentSeletor, null).putExtra(

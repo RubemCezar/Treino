@@ -11,8 +11,3 @@ Complementa `casca/CASCA.md`.
 
 - Mostre "Livres: n de limite" (só `n` se `limite` for 0). Se `semana` não for a semana atual, mostre 0.
 - O widget não tem campo de texto: o botão "+ Livre" abre o app e manda `{t:"abrir",tela:"refeicaoLivre"}`. Se o app estava fechado, mande só depois de receber `pronto`. Não precisa de fila.
-
-## Foto da refeição
-
-`onShowFileChooser` já existe em `MainActivity.kt`, mas só oferece a câmera para vídeo. Quando o `accept` for `image/*`,
-oferecer também `MediaStore.ACTION_IMAGE_CAPTURE` (com um `Uri` de `FileProvider` em `EXTRA_OUTPUT`) e devolver esse `Uri`.
