@@ -291,7 +291,7 @@ const LIB_RAW = [
  ["Remada baixa na polia","Costas"],
  ["Remada baixa na polia aberta","Costas"],
  ["Remada baixa na polia fechada","Costas"],
- ["Remada baixa unilateral","Costas"],
+ ["Remada baixa na polia unilateral","Costas"],
  ["Remada cavalinho","Costas"],
  ["Remada na máquina","Costas"],
  ["Remada no Smith","Costas"],
@@ -1346,7 +1346,7 @@ function botaoAnalisarCurto(exId, nome){
 
 /* Ajusta dados gravados por versões anteriores do app. Roda em toda abertura
    e também depois de restaurar um backup antigo. */
-const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas", puxada_pegada_neutra:"puxada_fechada"};
+const ALIAS_EX = {abdominal_infra_no_solo:"abdominal_infra", abdominal_invertido:"abdominal_infra", elevacao_de_pernas_deitado:"elevacao_de_pernas", puxada_pegada_neutra:"puxada_fechada", remada_baixa_unilateral:"remada_baixa_na_polia_unilateral"};
 function migrar(){
   if(!Array.isArray(S.cardio)) S.cardio=[];
   if(!Array.isArray(S.medidas)) S.medidas=[];
