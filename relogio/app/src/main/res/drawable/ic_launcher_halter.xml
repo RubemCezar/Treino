@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Halter do app Treino original (icon-maskable.png), no tamanho do ícone adaptativo (108 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#E9F0FC" android:pathData="M31.64,43.88 h1.9 a2.53,2.53 0 0 1 2.53,2.53 v15.4 a2.53,2.53 0 0 1 -2.53,2.53 h-1.9 a2.53,2.53 0 0 1 -2.53,-2.53 v-15.4 a2.53,2.53 0 0 1 2.53,-2.53 z M74.67,43.88 h1.9 a2.53,2.53 0 0 1 2.53,2.53 v15.4 a2.53,2.53 0 0 1 -2.53,2.53 h-1.9 a2.53,2.53 0 0 1 -2.53,-2.53 v-15.4 a2.53,2.53 0 0 1 2.53,-2.53 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38.39,37.76 h2.95 a2.53,2.53 0 0 1 2.53,2.53 v27.63 a2.53,2.53 0 0 1 -2.53,2.53 h-2.95 a2.53,2.53 0 0 1 -2.53,-2.53 v-27.63 a2.53,2.53 0 0 1 2.53,-2.53 z M66.87,37.76 h2.95 a2.53,2.53 0 0 1 2.53,2.53 v27.63 a2.53,2.53 0 0 1 -2.53,2.53 h-2.95 a2.53,2.53 0 0 1 -2.53,-2.53 v-27.63 a2.53,2.53 0 0 1 2.53,-2.53 z M43.88,51.68 h20.46 v4.85 h-20.46 z" />
+</vector>
