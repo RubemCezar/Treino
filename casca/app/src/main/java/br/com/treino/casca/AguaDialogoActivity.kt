@@ -11,6 +11,8 @@ import android.widget.Toast
 
 /** Janelinha aberta pelo "✎" do widget: soma um valor avulso ou troca o valor de um botao. */
 class AguaDialogoActivity : Activity() {
+    companion object { const val EXTRA_BOTOES = "botoes" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTitle("Água")
@@ -48,7 +50,7 @@ class AguaDialogoActivity : Activity() {
                 setPadding(0, margem / 2, 0, 0)
             })
             val linha = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            Agua.botoes(this).take(5).forEachIndexed { i, atual ->
+            Agua.botoes(this).take(intent.getIntExtra(EXTRA_BOTOES, 2)).forEachIndexed { i, atual ->
                 linha.addView(
                     Button(this).apply {
                         text = "+$atual"

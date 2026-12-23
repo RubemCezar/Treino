@@ -47,8 +47,9 @@ abstract class AguaWidget : AppWidgetProvider() {
         v.setOnClickPendingIntent(R.id.agua_raiz, abrir)
 
         val editar = PendingIntent.getActivity(
-            c, 0,
+            c, idsBotoes.size, // um por tamanho: a janelinha so oferece os botoes daquele widget
             Intent(c, AguaDialogoActivity::class.java)
+                .putExtra(AguaDialogoActivity.EXTRA_BOTOES, idsBotoes.size)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
