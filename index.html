@@ -835,6 +835,14 @@ async function iaEstimar(file){
 document.addEventListener("change", ev => {
   if(ev.target && ev.target.id==="rFoto"){ const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(file) iaEstimar(file); }
 });
+document.addEventListener("change", ev => {
+  const el=ev.target, id=el && el.getAttribute && el.getAttribute("data-gml"); if(!id) return;
+  const g=dietaCfg().garrafas.find(x=>x.id===id); if(!g) return;
+  const ml=Math.round(num(el.value));
+  if(!(ml>=1 && ml<=5000)){ el.value=g.ml; toast("Volume entre 1 e 5000 ml."); return; }
+  gravarDietaCfg(c => { c.garrafas=c.garrafas.map(x=>x.id===id ? {id:x.id, nome:x.nome, ml} : x); });
+  el.value=ml; render();
+});
 function blocoFoto(f){
   if(!iaCfg().chave) return `<div style="margin-bottom:12px"><p class="muted" style="font-size:12.5px">Para estimar pela foto, cole a sua chave da API Gemini (criada em aistudio.google.com). Ela fica só neste aparelho.</p>
     <div class="row" style="gap:8px;margin-top:6px"><input class="field grow" id="iaChave" type="password" autocomplete="off" placeholder="Chave da API" aria-label="Chave da API Gemini">
@@ -3975,9 +3983,11 @@ function renderFloat(){
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn" data-act="iaModelo">Salvar modelo</button>
           ${iaCfg().chave?`<button class="btn ghost" data-act="iaRemover">Remover chave</button>`:""}</div>
         <h3 style="margin-top:20px">Garrafas e copos</h3>
-        <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta.</p>
-        <div style="margin-top:8px">${c.garrafas.map(g=>`<div class="between" style="padding:6px 0;border-top:1px solid var(--line)">
-          <span>${esc(g.nome)} <span class="muted tnum">· ${fmtMl(g.ml)}</span></span>
+        <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta. Mude os ml direto no campo. O widget pequeno mostra os dois primeiros: use ↑ para escolher.</p>
+        <div style="margin-top:8px">${c.garrafas.map((g,i)=>`<div class="row" style="gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)">
+          <span class="grow" style="min-width:0">${esc(g.nome)}</span>
+          <input class="field tnum" style="width:76px" data-gml="${g.id}" inputmode="numeric" value="${g.ml}" aria-label="ml de ${esc(g.nome)}"><span class="muted" style="font-size:12.5px">ml</span>
+          <button class="btn ghost sm" data-act="subirGarrafa" data-id="${g.id}" aria-label="Subir ${esc(g.nome)}" ${i?"":"disabled"}>↑</button>
           <button class="btn ghost sm" data-act="rmGarrafa" data-id="${g.id}" aria-label="Remover ${esc(g.nome)}">✕</button></div>`).join("")||`<p class="muted" style="font-size:13px">Nenhuma. Adicione abaixo ou restaure o padrão.</p>`}</div>
         <div class="row" style="gap:8px;margin-top:10px">
           <input class="field grow" id="cGNome" maxlength="30" placeholder="Nome (ex.: Minha garrafa)" value="${esc(f.gnome)}" aria-label="Nome da garrafa">
@@ -4449,6 +4459,7 @@ document.addEventListener("click", ev => {
       if(!(ml>=1 && ml<=5000)){ toast("Volume entre 1 e 5000 ml."); break; }
       gravarDietaCfg(c => { c.garrafas=c.garrafas.concat({id:uid(), nome:nome.slice(0,30), ml}).slice(0,12); });
       cfgDieta.gnome=""; cfgDieta.gml=""; render(); renderFloat(); toast("Garrafa adicionada."); break; }
+    case "subirGarrafa": gravarDietaCfg(c => { const l=c.garrafas.slice(), i=l.findIndex(g=>g.id===id); if(i>0){ [l[i-1],l[i]]=[l[i],l[i-1]]; c.garrafas=l; } }); render(); renderFloat(); break;
     case "rmGarrafa": gravarDietaCfg(c => { c.garrafas=c.garrafas.filter(g=>g.id!==id); }); render(); renderFloat(); break;
     case "padraoGarrafas": gravarDietaCfg(c => { c.garrafas=GARRAFAS_PADRAO.map(([nome,ml])=>({id:uid(), nome, ml})); }); render(); renderFloat(); break;
     case "novaMedida": formMed={t:Date.now(), valores:{}}; renderFloat(); break;
