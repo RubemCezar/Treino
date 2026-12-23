@@ -2,7 +2,7 @@
 const {build,esperar,clique,digitar,txt,mem,t,fim}=require("./harness.js");
 (async()=>{
   mem.clear(); mem.set("treino:v1",JSON.stringify({custom:[],sessions:[],cardio:[],medidas:[],active:null,meta:{aba:"treinar",modo:"foco"},
-    programas:[{id:"p",nome:"A"}],progAtivo:"p",routines:[{id:"r",name:"Push",programa:"p",items:[{exId:"supino_reto",sets:3,reps:"8",rest:90}]}]}));
+    programas:[{id:"p",nome:"A"}],progAtivo:"p",routines:[{id:"r",name:"Push",programa:"p",items:[{exId:"supino_reto_com_barra",sets:3,reps:"8",rest:90}]}]}));
   let w=build(true).window; await esperar(300);
   const $=s=>w.document.querySelector(s);
   const salvar=()=>{ w.dispatchEvent(new w.Event("pagehide")); return JSON.parse(mem.get("treino:v1")); };
@@ -16,6 +16,7 @@ const {build,esperar,clique,digitar,txt,mem,t,fim}=require("./harness.js");
   t(txt(w).includes("📌 banco no 3 <b>x</b>"),"aparece no treino, sem virar HTML");
   t(salvar().active.entries[0].obs==="banco no 3 <b>x</b>","continua no treino em andamento");
   w=build(true).window; await esperar(300);
+  if($('[data-act="retomar"]')){ clique(w,'[data-act="retomar"]'); await esperar(200); }
   t(txt(w).includes("📌 banco no 3"),"continua após reabrir");
   fim();
 })();
