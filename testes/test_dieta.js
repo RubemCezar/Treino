@@ -126,6 +126,28 @@ async function abrir(ex,ponte){ mem.clear(); mem.set("treino:v1",base(ex)); cons
   a.ponte.onmessage({data:"lixo"}); a.ponte.onmessage({data:JSON.stringify({t:"agua",itens:null})}); await esperar(50); t(true,"malformada não quebra");
   const sem=await abrir({},false); t(true,"sem ponte (PWA) abre normal");
 
+  console.log("== refeição livre ==");
+  const d0=new Date(); d0.setHours(12,0,0,0); const seg=new Date(d0); seg.setDate(d0.getDate()-((d0.getDay()+6)%7));
+  const domAnt=new Date(seg); domAnt.setDate(seg.getDate()-1);
+  a=await abrir({refeicoes:[{id:"s",t:seg.getTime(),nome:"Pizza",livre:true},{id:"v",t:domAnt.getTime(),nome:"Burger",livre:true},{id:"q",t:d0.getTime(),nome:"X",livre:"sim"}]});
+  t(txt(a.w).includes("nesta semana: 1 de 2"),"conta só a semana atual (seg a dom), padrão 2");
+  clique(a.w,'[data-act="novaRef"]'); await esperar(100);
+  digitar(a.w,$(a,"#rNome"),"Sorvete"); clique(a.w,'[data-act="refLivre"]'); await esperar(150);
+  t($(a,"#rNome").value==="Sorvete" && $(a,'[data-act="refLivre"]').getAttribute("aria-pressed")==="true","marcar 'livre' não apaga o que foi digitado");
+  clique(a.w,'[data-act="salvarRef"]'); await esperar(500);
+  t(ler().refeicoes.some(r=>r.nome==="Sorvete"&&r.livre===true) && txt(a.w).includes("2 de 2"),"salva marcada e contador vai a 2 de 2");
+  clique(a.w,'[data-act="novaRef"]'); await esperar(100);
+  digitar(a.w,$(a,"#rNome"),"Coxinha"); clique(a.w,'[data-act="refLivre"]'); await esperar(100); clique(a.w,'[data-act="salvarRef"]'); await esperar(500);
+  t(txt(a.w).includes("3 de 2 · 1 acima"),"acima do limite aparece");
+  clique(a.w,'[data-act="abrirCfgDieta"]'); await esperar(100);
+  digitar(a.w,$(a,"#cLivres"),"abc"); clique(a.w,'[data-act="salvarMetasDieta"]'); await esperar(200);
+  digitar(a.w,$(a,"#cLivres"),"0"); clique(a.w,'[data-act="salvarMetasDieta"]'); await esperar(500);
+  t(ler().meta.dieta.limiteLivres===0,"limite 0 salvo");
+  clique(a.w,'[data-act="fecharCfgDieta"]'); await esperar(100);
+  t(/nesta semana: 3(?! de)/.test(txt(a.w)),"sem limite mostra só a contagem");
+  clique(a.w,'[data-act="aguaAdd"]'); await esperar(500);
+  t(ler().refeicoes.find(r=>r.id==="q").livre===undefined && ler().meta.dieta.limiteLivres===0,"valor inválido de livre é descartado; limite preservado");
+
   console.log("== dados hostis ==");
   a=await abrir({agua:[null,"x",{t:1,ml:"a"},{id:"b",t:Date.now(),ml:-5},{id:"c",t:Date.now(),ml:99999},{id:"d",t:Date.now(),ml:300.4}],
     refeicoes:[null,{t:"x"},{id:"e",t:Date.now(),nome:"",kcal:"muito",p:-1,c:9999,g:20},{id:"f",t:Date.now(),nome:"  Pizza  ",kcal:800}],
