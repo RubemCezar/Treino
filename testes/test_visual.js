@@ -85,7 +85,7 @@ const {build,esperar,clique,txt,mem,t,fim} = require("./harness.js");
   t(Math.abs((se.end-se.start) - 60*6e4) < 5e3, "recente: o fim continua sendo agora (viu "+Math.round((se.end-se.start)/6e4)+" min)");
   se = await feito(90, 31);
   t(Math.abs((se.end-se.start) - 59*6e4) < 5e3, "passou de 30 min: usa a última série (viu "+Math.round((se.end-se.start)/6e4)+" min)");
-  t(se.entries[0].sets.every(x=>!("ts" in x)), "a hora de marcação não vai para o treino salvo");
+  t(se.entries[0].sets.every(x=>!("ts" in x) || Number.isFinite(x.ts)), "a hora da série, quando guardada, é um número (usada no gráfico de FC)");
 
   t(erros.length===0, "nenhum erro no console ("+(erros[0]||"")+")");
   fim();
