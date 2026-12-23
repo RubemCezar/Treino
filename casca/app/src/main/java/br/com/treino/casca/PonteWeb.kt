@@ -28,7 +28,9 @@ import org.json.JSONObject
  *                   {t:"exercicios", ativo, treino, lista:[{id,nome,descansoSeg,feitas,total,sugCarga,sugReps}]}
  *                   {t:"tema", cor:"#rrggbb"}           cor de fundo do site (faixas das barras do sistema)
  *                   {t:"arquivo", nome, mime, b64}      (gerada pela casca ao interceptar download blob:)
- *  casca -> pagina  {t:"series", itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
+ *                   {t:"livresSemana", semana, n, limite}  refeicoes livres da semana (widget)
+ *  casca -> pagina  {t:"abrir", tela:"refeicaoLivre"}  toque em "+ Livre" no widget
+ *                   {t:"series", itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
  *                   {t:"cardios", itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}
  */
 object PonteWeb {
@@ -37,6 +39,7 @@ object PonteWeb {
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile private var proxy: JavaScriptReplyProxy? = null
+    @Volatile private var abrirLivrePendente = false
 
     fun suportada(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
 
@@ -51,6 +54,7 @@ object PonteWeb {
                 "pronto" -> {
                     proxy = resposta
                     empurrarSeries(app)
+                    entregarAbrirLivre()
                 }
                 "confirmar" -> {
                     val a = json.optJSONArray("uuids") ?: return@addWebMessageListener
@@ -64,6 +68,7 @@ object PonteWeb {
                     Agua.atualizarWidgets(app)
                 }
                 "exercicios" -> enviarExercicios(app, json)
+                "livresSemana" -> Livres.salvar(app, json)
                 "tema" -> {
                     val cor = json.optString("cor")
                     main.post { aoMudarTema?.invoke(cor) }
@@ -91,6 +96,27 @@ object PonteWeb {
                 if (agua != "[]") p.postMessage("""{"t":"agua","itens":$agua}""")
             } catch (e: Exception) {
                 Log.w(TAG, "Falha ao entregar series a pagina", e)
+                proxy = null
+            }
+        }
+    }
+
+    /** Toque em "+ Livre": manda ja se a pagina esta carregada; senao, quando chegar o "pronto". */
+    fun pedirAbrirLivre() {
+        abrirLivrePendente = true
+        entregarAbrirLivre()
+    }
+
+    private fun entregarAbrirLivre() {
+        if (proxy == null) return
+        main.post {
+            val p = proxy ?: return@post
+            if (!abrirLivrePendente) return@post
+            try {
+                p.postMessage("""{"t":"abrir","tela":"${Livres.ABRIR_LIVRE}"}""")
+                abrirLivrePendente = false
+            } catch (e: Exception) {
+                Log.w(TAG, "Falha ao pedir a tela de refeicao livre", e)
                 proxy = null
             }
         }

@@ -139,10 +139,26 @@ class MainActivity : androidx.activity.ComponentActivity() {
             }
         })
 
+        // So no primeiro inicio: ao recriar a tela ou voltar pelos recentes o toque antigo nao se repete.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) tratarAtalho(intent)
+
         // restoreState devolve null quando nao ha historico a restaurar: nesse caso carrega o site.
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(Casca.URL_SITE)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tratarAtalho(intent)
+    }
+
+    /** Botao "+ Livre" do widget: a pagina abre o formulario de refeicao livre. */
+    private fun tratarAtalho(intent: Intent) {
+        if (intent.getStringExtra(Livres.EXTRA_ABRIR) != Livres.ABRIR_LIVRE) return
+        intent.removeExtra(Livres.EXTRA_ABRIR)
+        PonteWeb.pedirAbrirLivre()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

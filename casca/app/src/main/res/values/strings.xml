@@ -3,4 +3,5 @@
     <string name="app_name">Treino</string>
     <string name="widget_agua_grande">Água (com botões)</string>
     <string name="widget_agua_pequeno">Água (compacto)</string>
+    <string name="widget_livres">Refeição livre</string>
 </resources>
