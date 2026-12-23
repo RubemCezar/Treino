@@ -56,13 +56,14 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 - **O repositório é público: o plano alimentar e chaves nunca entram no código, nos testes nem aqui.**
 - **Foto da refeição:** API Gemini com a chave do próprio Rubem, em `localStorage` `treino:gemini` (fora de `S` e do backup). Modelo padrão em `IA_MODELO`, trocável em Ajustar dieta.
 - **FC:** leituras em `S.active.fc` `[t,bpm]`; ao concluir vira `se.fc={m,x,n,p}` com gráfico. Sessões antigas podem ter só `fcMedia/fcMax/fcMin`.
+- **Observação do dia:** `routines[].items[].obs` (até 200), escrita no editor do dia; o treino copia para `active.entries[].obs` só para mostrar (📌). Não confundir com `note` (anotação feita durante o treino).
 - **Casca:** está em `casca/` (outra sessão cuida); mexer ali gera APK novo pelo Actions. Pendências da casca em `PENDENTE_CASCA.md`.
 
 ## Testes
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 43 arquivos `test_*.js` (783 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 44 arquivos `test_*.js` (788 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 

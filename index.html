@@ -1490,6 +1490,8 @@ function migrar(){
       it.rest = Math.min(600, Math.max(0, Number.isFinite(rest) ? rest : 90));
       if(typeof it.reps!=="string") it.reps = String(it.reps||"");
       it.reps = it.reps.slice(0,12);
+      if(it.obs!==undefined && (typeof it.obs!=="string" || !it.obs)) delete it.obs;
+      else if(it.obs) it.obs = it.obs.slice(0,200);
     });
   });
 }
@@ -2767,6 +2769,8 @@ function cardExercicio(en, ei, foco, cabecalho){
     prev ? (foco ? "" : " · última: "+prev.map(x=>par(x.w,x.r)).join(", "))
          : (en.maquina ? " · primeira vez nesta máquina" : " · primeira vez")}</p>`;
 
+  if(typeof en.obs==="string" && en.obs) h += `<p style="font-size:13px;margin-top:8px;overflow-wrap:anywhere">📌 ${esc(en.obs)}</p>`;
+
   if(foco){
     if(rec.w>0 || rec.e>0){
       h += `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
@@ -2992,7 +2996,8 @@ function vEdit(){
         <label class="muted grow" style="font-size:12.5px">séries<input class="field" style="margin-top:4px" type="number" min="1" max="20" data-item="${i}" data-f="sets" value="${it.sets}"></label>
         <label class="muted grow" style="font-size:12.5px">reps alvo<input class="field" style="margin-top:4px" maxlength="12" data-item="${i}" data-f="reps" value="${esc(it.reps)}"></label>
         <label class="muted grow" style="font-size:12.5px">descanso (s)<input class="field" style="margin-top:4px" type="number" min="0" max="600" step="15" data-item="${i}" data-f="rest" value="${it.rest}"></label>
-      </div></div>`;
+      </div>
+      <label class="muted" style="display:block;font-size:12.5px;margin-top:8px">observação<input class="field" style="margin-top:4px;font-size:14px" maxlength="200" data-item="${i}" data-f="obs" value="${esc(it.obs||"")}" placeholder="Ex.: banco no 3, pegada fechada"></label></div>`;
   });
   if(r.items.length>1) h += `<p class="muted stack" style="font-size:12.5px;text-align:center">Segure um exercício para arrastá-lo até a posição que quiser.</p>`;
   h += `<div class="stack"><button class="btn wide" data-act="pickRoutine">+ Adicionar exercício</button></div>
@@ -4098,7 +4103,7 @@ function ultimaMaquina(exId, rotId){
    exercício antigo e não valem para o novo. Séries já marcadas ficam como estão. */
 function trocarExercicio(i, novoId){
   const en=S.active.entries[i]; if(!en) return;
-  en.exId=novoId;
+  en.exId=novoId; delete en.obs;   // a observação era do outro exercício
   en.maquina = S.active.routineId ? ultimaMaquina(novoId, S.active.routineId) : "";
   recalcularSugestoes(en, S.active.routineId);
 }
@@ -4127,6 +4132,7 @@ function newSession(routine){
     }
     const maq = routine && routine.id ? ultimaMaquina(it.exId, routine.id) : "";
     const entry = {exId:it.exId, rest:it.rest===0?0:(it.rest||90), reps:it.reps||"", note:"", maquina:maq, sets};
+    if(it.obs) entry.obs = it.obs;   // observação do dia: só para ler durante o treino
     recalcularSugestoes(entry, routine ? routine.id : null);
     return entry;
   });
@@ -4672,7 +4678,7 @@ document.addEventListener("click", ev => {
         const it = salvo ? salvo.items.find(x=>x.exId===en.exId) : null;
         return {exId:en.exId,
         sets:Math.max(1,en.sets.filter(valida).length),
-        reps: it ? it.reps : "", rest: it ? it.rest : 90,
+        reps: it ? it.reps : "", rest: it ? it.rest : 90, obs: it ? it.obs : undefined,
         padraoTipos:{A:en.sets.filter(x=>tipoSerie(x)==="A").length, P:en.sets.filter(x=>tipoSerie(x)==="P").length}}; })});
       if(s.programa){ S.active.programa = s.programa; save(); }   // treino salvo apagado: a repetição fica no mesmo programa
       break; }
@@ -4812,6 +4818,7 @@ document.addEventListener("input", ev => {
   if(el.dataset.item!==undefined && editingId){
     const r=S.routines.find(x=>x.id===editingId); const it=r.items[+el.dataset.item]; const f=el.dataset.f;
     if(f==="reps"){ it.reps = el.value.slice(0,12); }
+    else if(f==="obs"){ const v=el.value.slice(0,200); if(v.trim()) it.obs=v; else delete it.obs; }
     else if(f==="sets"){ it.sets = Math.min(20, Math.max(1, parseInt(el.value||"0",10)||1)); }
     else { it.rest = Math.min(600, Math.max(0, parseInt(el.value||"0",10)||0)); }
     save(); return;
