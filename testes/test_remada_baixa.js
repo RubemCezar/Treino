@@ -11,6 +11,6 @@ const {build,esperar,clique,t,fim} = require("./harness.js");
   t(l.some(x=>/^\s*Remada baixa na polia(?!\s*(aberta|fechada))/.test(x)), "Remada baixa na polia original continua existindo");
   const q=w.document.querySelector("#pq"); q.value="remada baixa"; q.dispatchEvent(new w.Event("input",{bubbles:true})); await esperar(30);
   const b=[...w.document.querySelectorAll('#float [data-act="choose"]')].map(x=>x.textContent);
-  t(b.length===3, "busca 'remada baixa' acha 3 (viu "+b.length+")");
+  t(b.length===4, "busca 'remada baixa' acha 4 (viu "+b.length+")");
   fim();
 })();
