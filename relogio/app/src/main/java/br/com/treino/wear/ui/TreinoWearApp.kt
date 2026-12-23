@@ -48,10 +48,10 @@ fun TreinoWearApp(vm: RegistroViewModel = viewModel()) {
     val abrirExercicios by TreinoAtivo.pedirExercicios.collectAsState()
     LaunchedEffect(abrirExercicios) {
         if (abrirExercicios) {
-            TreinoAtivo.pedirExercicios.value = false
-            if (nav.currentBackStackEntry?.destination?.route != ROTA_EXERCICIOS) {
+            if (vm.treinoAtivoAgora() && nav.currentBackStackEntry?.destination?.route != ROTA_EXERCICIOS) {
                 nav.navigate(ROTA_EXERCICIOS) { launchSingleTop = true }
             }
+            TreinoAtivo.pedirExercicios.value = false   // so depois: mudar antes cancelaria este efeito
         }
     }
 

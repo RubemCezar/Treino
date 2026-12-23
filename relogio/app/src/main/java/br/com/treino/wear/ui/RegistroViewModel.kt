@@ -87,6 +87,9 @@ class RegistroViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putFloat("cargaKg", cargaKg.toFloat()).putInt("reps", reps).apply()
     }
 
+    /** Le do banco (o estado da tela pode ainda nao ter carregado). */
+    suspend fun treinoAtivoAgora(): Boolean = repo.estado.first()?.ativo == true
+
     fun descansoEfetivo(ex: ExercicioEntity?): Int {
         val manual = descansoManual
         if (ex != null && manual != null && manual.first == ex.id) return manual.second

@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.wear.ongoing.OngoingActivity
@@ -58,10 +60,10 @@ class TreinoAtivoService : Service() {
             // "saude" exige a permissao de FC ja concedida; sem ela cai no tipo generico (so a Ongoing Activity).
             if (Permissoes.temFc(this)) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else 0
-        try {
-            ServiceCompat.startForeground(this, ID, notificacao(), tipo)
-        } catch (e: Exception) {
-            // Sistema negou (ex.: start em segundo plano sem permissao): sem servico, sem problema.
+        // Se o tipo "saude" for negado, tenta o generico: sem startForeground o sistema derruba o app.
+        val entrou = entrarEmPrimeiroPlano(tipo) ||
+            (Build.VERSION.SDK_INT >= 34 && entrarEmPrimeiroPlano(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE))
+        if (!entrou) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -98,6 +100,14 @@ class TreinoAtivoService : Service() {
         soltarCpu()
         scope.cancel()   // FcEnvio descarrega o que sobrou ao ser cancelado
         super.onDestroy()
+    }
+
+    private fun entrarEmPrimeiroPlano(tipo: Int): Boolean = try {
+        ServiceCompat.startForeground(this, ID, notificacao(), tipo)
+        true
+    } catch (e: Exception) {
+        Log.w("TreinoAtivo", "Sistema negou o servico em primeiro plano (tipo $tipo)", e)
+        false
     }
 
     private fun encerrar() {
@@ -145,7 +155,9 @@ class TreinoAtivoService : Service() {
             .setStatus(
                 Status.Builder()
                     .addTemplate("Treino #tempo#")
-                    .addPart("tempo", Status.StopwatchPart(inicio))
+                    .addPart("tempo", Status.StopwatchPart(
+                        TreinoAtivo.baseCronometro(inicio, System.currentTimeMillis(), SystemClock.elapsedRealtime()),
+                    ))
                     .build(),
             )
             .build()

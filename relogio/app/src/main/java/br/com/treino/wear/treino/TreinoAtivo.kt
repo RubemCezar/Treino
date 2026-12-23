@@ -27,6 +27,15 @@ object TreinoAtivo {
     /** Dentro do limite? [inicio] 0 = ainda nao marcado. Pura, para teste. */
     fun dentroDoLimite(inicio: Long, agora: Long): Boolean = inicio <= 0L || agora - inicio < LIMITE_MS
 
+    /**
+     * A Ongoing Activity conta na base de SystemClock.elapsedRealtime(), nao em horario de parede.
+     * Converte o inicio real ([inicioParedeMs]) para essa base. Inicio ausente ou no futuro = agora.
+     */
+    fun baseCronometro(inicioParedeMs: Long, agoraParedeMs: Long, agoraElapsedMs: Long): Long {
+        if (inicioParedeMs <= 0L || inicioParedeMs > agoraParedeMs) return agoraElapsedMs
+        return agoraElapsedMs - (agoraParedeMs - inicioParedeMs)
+    }
+
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Marca o inicio na primeira chamada e devolve o instante de inicio do treino. */

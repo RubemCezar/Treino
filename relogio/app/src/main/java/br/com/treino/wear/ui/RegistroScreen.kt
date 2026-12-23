@@ -111,8 +111,10 @@ fun RegistroScreen(
             item {
                 Ajustador(
                     texto = formatarCarga(vm.cargaKg),
-                    onMenos = { vm.ajustarCarga(-2.5) },
-                    onMais = { vm.ajustarCarga(2.5) },
+                    onMenos = { vm.ajustarCarga(-1.0) },
+                    onMais = { vm.ajustarCarga(1.0) },
+                    onSegurarMenos = { vm.ajustarCarga(-0.5) },
+                    onSegurarMais = { vm.ajustarCarga(0.5) },
                 )
             }
             item {
@@ -152,14 +154,20 @@ fun RegistroScreen(
 }
 
 @Composable
-private fun Ajustador(texto: String, onMenos: () -> Unit, onMais: () -> Unit) {
+private fun Ajustador(
+    texto: String,
+    onMenos: () -> Unit,
+    onMais: () -> Unit,
+    onSegurarMenos: (() -> Unit)? = null,
+    onSegurarMais: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = onMenos) { Text("−") }
+        FilledTonalIconButton(onClick = onMenos, onLongClick = onSegurarMenos) { Text("−") }
         Text(texto, style = MaterialTheme.typography.titleMedium)
-        FilledTonalIconButton(onClick = onMais) { Text("+") }
+        FilledTonalIconButton(onClick = onMais, onLongClick = onSegurarMais) { Text("+") }
     }
 }

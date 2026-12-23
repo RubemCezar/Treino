@@ -13,6 +13,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.MaterialTheme
 import br.com.treino.wear.cardio.CardioSessao
 import br.com.treino.wear.sensores.FcAoVivo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import br.com.treino.wear.sensores.Permissoes
 import br.com.treino.wear.timer.RestTimer
@@ -38,12 +40,16 @@ class MainActivity : ComponentActivity() {
         val repo = (application as TreinoApp).repo
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                repo.estado.collect { e ->
+                repo.estado.collectLatest { e ->
                     val ativo = e?.ativo == true
-                    val vale = ativo && TreinoAtivo.podeManter(this@MainActivity)
-                    if (vale) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     if (ativo) TreinoAtivo.garantirServico(this@MainActivity) else TreinoAtivo.limpar(this@MainActivity)
+                    if (ativo && TreinoAtivo.podeManter(this@MainActivity)) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        // Treino esquecido aberto: solta a tela no limite, mesmo sem chegar estado novo.
+                        val inicio = TreinoAtivo.marcarInicio(this@MainActivity)
+                        delay((inicio + TreinoAtivo.LIMITE_MS - System.currentTimeMillis()).coerceAtLeast(0))
+                    }
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
         }

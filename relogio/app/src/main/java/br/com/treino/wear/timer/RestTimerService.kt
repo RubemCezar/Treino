@@ -124,7 +124,7 @@ class RestTimerService : Service() {
             .setStatus(
                 Status.Builder()
                     .addTemplate("Descanso #tempo#")
-                    .addPart("tempo", Status.TimerPart(fimRelogio))
+                    .addPart("tempo", Status.TimerPart(s.endsAtMs))
                     .build(),
             )
             .build()
