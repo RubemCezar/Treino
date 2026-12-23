@@ -57,6 +57,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 - **Foto da refeição:** API Gemini com a chave do próprio Rubem, em `localStorage` `treino:gemini` (fora de `S` e do backup). Modelo padrão em `IA_MODELO`, trocável em Ajustar dieta.
 - **FC:** leituras em `S.active.fc` `[t,bpm]`; ao concluir vira `se.fc={m,x,n,p}` com gráfico. Sessões antigas podem ter só `fcMedia/fcMax/fcMin`.
 - **Observação do dia:** `routines[].items[].obs` (até 200), escrita no editor do dia; o treino copia para `active.entries[].obs` só para mostrar (📌). Não confundir com `note` (anotação feita durante o treino).
+- **O Rubem usa sempre o app da casca (decisão de 23/12/2026):** pensar e testar as funções para ela, não para o Chrome/PWA. O que a página não conseguir sozinha no WebView é ajuste na casca.
 - **Casca:** está em `casca/` (outra sessão cuida); mexer ali gera APK novo pelo Actions. Pendências da casca em `PENDENTE_CASCA.md`.
 
 ## Testes
