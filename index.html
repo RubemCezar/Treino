@@ -5052,6 +5052,7 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
                       {t:"cardios",itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}  (cardio feito no relógio)
                       {t:"fc",itens:[{timestamp,bpm}]}  (leituras de frequência cardíaca durante o treino; sem repetir)
                       {t:"agua",itens:[{uuid,ml,timestamp}]}  (água somada pelo widget; confirmada com "confirmar")
+                      {t:"garrafas",itens:[{i,ml}]}  (valor de botão trocado no widget de água)
                       {t:"abrir",tela:"refeicaoLivre"}  (toque no widget: abre o formulário já marcado como livre)
    Contrato completo para quem escreve a casca: CASCA.md.
    Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
@@ -5164,6 +5165,17 @@ function ponteAbrirLivre(){
   render();
   const e=document.getElementById("rNome"); if(e) e.focus();
 }
+/* Valor de botão trocado no widget: {i: posição na lista, ml}. Repetir a mensagem não muda nada. */
+function ponteReceberGarrafas(itens){
+  if(!Array.isArray(itens)) return;
+  const l=dietaCfg().garrafas.slice(); let mudou=false;
+  itens.forEach(it => {
+    const i=it && it.i, ml=Math.round(+(it && it.ml));
+    if(!Number.isInteger(i) || !l[i] || !(ml>=1 && ml<=5000) || l[i].ml===ml) return;
+    l[i]={id:l[i].id, nome:l[i].nome, ml}; mudou=true;
+  });
+  if(mudou){ gravarDietaCfg(c => { c.garrafas=l; }); render(); renderFloat(); }
+}
 function ponteReceberAgua(itens){
   if(!Array.isArray(itens) || !itens.length) return;
   const vistos = Array.isArray(S.meta && S.meta.aguaRelogio) ? S.meta.aguaRelogio.slice() : [];
@@ -5189,6 +5201,7 @@ function ponteIniciar(){
   PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data);
     if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens);
     else if(m && m.t==="agua") ponteReceberAgua(m.itens);
+    else if(m && m.t==="garrafas") ponteReceberGarrafas(m.itens);
     else if(m && m.t==="abrir" && m.tela==="refeicaoLivre") ponteAbrirLivre();
     else if(m && m.t==="fc") fcReceber(m.itens); }catch(e){} };
   ponteEnviar({t:"pronto"});

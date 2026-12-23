@@ -29,7 +29,8 @@ import org.json.JSONObject
  *                   {t:"tema", cor:"#rrggbb"}           cor de fundo do site (faixas das barras do sistema)
  *                   {t:"arquivo", nome, mime, b64}      (gerada pela casca ao interceptar download blob:)
  *                   {t:"livresSemana", semana, n, limite}  refeicoes livres da semana (widget)
- *  casca -> pagina  {t:"abrir", tela:"refeicaoLivre"}  toque em "+ Livre" no widget
+ *  casca -> pagina  {t:"garrafas", itens:[{i,ml}]}      valor de botao trocado no widget (i = posicao)
+ *                   {t:"abrir", tela:"refeicaoLivre"}  toque em "+ Livre" no widget
  *                   {t:"series", itens:[{uuid,exId,exercicio,cargaKg,reps,timestamp}]}
  *                   {t:"cardios", itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}
  */
@@ -88,12 +89,14 @@ object PonteWeb {
         val series = Casca.fila(contexto).itensJson()
         val cardios = Casca.filaCardio(contexto).itensJson()
         val agua = Casca.filaAgua(contexto).itensJson()
+        val trocas = Agua.edicoes(contexto).entries.joinToString(",", "[", "]") { """{"i":${it.key},"ml":${it.value}}""" }
         val p = proxy ?: return
         main.post {
             try {
                 p.postMessage("""{"t":"series","itens":$series}""")
                 if (cardios != "[]") p.postMessage("""{"t":"cardios","itens":$cardios}""")
                 if (agua != "[]") p.postMessage("""{"t":"agua","itens":$agua}""")
+                if (trocas != "[]") p.postMessage("""{"t":"garrafas","itens":$trocas}""")
             } catch (e: Exception) {
                 Log.w(TAG, "Falha ao entregar series a pagina", e)
                 proxy = null

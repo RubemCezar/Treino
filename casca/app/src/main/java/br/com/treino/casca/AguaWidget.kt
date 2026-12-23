@@ -46,6 +46,14 @@ abstract class AguaWidget : AppWidgetProvider() {
         )
         v.setOnClickPendingIntent(R.id.agua_raiz, abrir)
 
+        val editar = PendingIntent.getActivity(
+            c, 0,
+            Intent(c, AguaDialogoActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        v.setOnClickPendingIntent(R.id.agua_editar, editar)
+
         val botoes = Agua.botoes(c)
         idsBotoes.forEachIndexed { i, idBotao ->
             val ml = botoes.getOrNull(i)
