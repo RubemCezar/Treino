@@ -31,6 +31,13 @@
             android:text="hoje"
             android:textColor="#B7C4B5"
             android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView android:id="@+id/agua_editar" style="@style/BotaoAgua" android:layout_width="40dp" android:layout_weight="0" android:layout_height="32dp" android:layout_marginEnd="0dp" android:text="✎" android:contentDescription="Outro valor" />
     </LinearLayout>
 
     <ProgressBar

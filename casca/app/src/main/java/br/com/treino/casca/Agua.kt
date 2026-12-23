@@ -71,6 +71,7 @@ object Agua {
         val raiz = JSONObject().put("dia", dia).put("ml", json.optInt("ml").coerceAtLeast(0))
             .put("meta", json.optInt("meta").coerceAtLeast(0)).put("garrafas", garrafas)
         prefs(c).edit().putString("hoje", raiz.toString()).apply()
+        gravarEdicoes(c, pendentes(edicoes(c), List(garrafas.length()) { garrafas.getJSONObject(it).getInt("ml") }))
     }
 
     fun lerHoje(c: Context): Hoje? = runCatching {
@@ -80,9 +81,39 @@ object Agua {
         Hoje(o.getString("dia"), o.getInt("ml"), o.getInt("meta"), garrafas)
     }.getOrNull()
 
-    /** Botoes a mostrar: os da pagina, ou os padroes antes da primeira mensagem. */
+    /** Botoes a mostrar: os da pagina (ou os padroes), com as trocas feitas no widget por cima. */
     fun botoes(c: Context): List<Int> =
-        lerHoje(c)?.garrafas?.map { it.ml }?.takeIf { it.isNotEmpty() } ?: PADRAO
+        aplicarEdicoes(lerHoje(c)?.garrafas?.map { it.ml }?.takeIf { it.isNotEmpty() } ?: PADRAO, edicoes(c))
+
+    /** So da para trocar um botao se a lista da pagina nao estiver vazia (ou ainda nao chegou). */
+    fun podeTrocarBotao(c: Context): Boolean = lerHoje(c)?.garrafas?.isEmpty() != true
+
+    fun aplicarEdicoes(botoes: List<Int>, edicoes: Map<Int, Int>): List<Int> =
+        botoes.mapIndexed { i, ml -> edicoes[i] ?: ml }
+
+    /** Trocas que a pagina ainda nao refletiu. */
+    fun pendentes(edicoes: Map<Int, Int>, daPagina: List<Int>): Map<Int, Int> =
+        edicoes.filter { (i, ml) -> i in daPagina.indices && daPagina[i] != ml }
+
+    fun edicoes(c: Context): Map<Int, Int> = runCatching {
+        val o = JSONObject(prefs(c).getString("edicoes", null) ?: return emptyMap())
+        o.keys().asSequence().associate { it.toInt() to o.getInt(it) }
+    }.getOrDefault(emptyMap())
+
+    private fun gravarEdicoes(c: Context, edicoes: Map<Int, Int>) {
+        val o = JSONObject()
+        for ((i, ml) in edicoes) o.put(i.toString(), ml)
+        prefs(c).edit().putString("edicoes", o.toString()).apply()
+    }
+
+    /** Troca o valor de um botao pelo widget; a pagina recebe e grava. */
+    fun trocarBotao(c: Context, indice: Int, ml: Int) {
+        if (ml !in 1..MAX_ML || indice < 0) return
+        gravarEdicoes(c, edicoes(c) + (indice to ml))
+        atualizarWidgets(c)
+        PonteWeb.empurrarSeries(c)
+        Toast.makeText(c, "Botão agora soma ${formatar(ml)}", Toast.LENGTH_SHORT).show()
+    }
 
     /** Total de hoje: o da pagina (se for de hoje) + o que ainda esta na fila e foi bebido hoje. */
     fun total(c: Context): Int {

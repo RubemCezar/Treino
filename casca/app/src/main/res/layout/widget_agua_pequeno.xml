@@ -45,4 +45,5 @@
 
     <TextView android:id="@+id/agua_b1" style="@style/BotaoAgua" android:layout_width="52dp" android:layout_weight="0" android:layout_height="40dp" android:layout_marginStart="8dp" />
     <TextView android:id="@+id/agua_b2" style="@style/BotaoAgua" android:layout_width="52dp" android:layout_weight="0" android:layout_height="40dp" android:layout_marginStart="6dp" />
+    <TextView android:id="@+id/agua_editar" style="@style/BotaoAgua" android:layout_width="34dp" android:layout_weight="0" android:layout_height="40dp" android:layout_marginStart="6dp" android:layout_marginEnd="0dp" android:text="✎" android:contentDescription="Outro valor" />
 </LinearLayout>

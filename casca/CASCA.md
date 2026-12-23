@@ -56,3 +56,7 @@ Toda mensagem é um objeto JSON com o campo `t` (tipo).
 
 **Tema**
 - Pinte as barras do sistema com a `cor` recebida. Antes da primeira mensagem, use a cor do tema do sistema.
+
+## Valor de botão trocado no widget
+
+casca → página: `{t:"garrafas",itens:[{i,ml}]}` (i = posição na lista). A página grava e responde com `aguaHoje`; a casca descarta a troca quando o valor volta igual.

@@ -26,6 +26,15 @@
 
         <receiver android:name=".InstalacaoReceiver" android:exported="false" />
 
+        <!-- Janelinha do "✎" do widget de agua, sobre a tela inicial. -->
+        <activity
+            android:name=".AguaDialogoActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <!-- Entrega a camera um endereco para gravar a foto da refeicao. -->
         <provider
             android:name="androidx.core.content.FileProvider"

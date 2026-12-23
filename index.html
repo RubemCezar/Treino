@@ -413,6 +413,7 @@ const LIB_RAW = [
  ["Abdominal na polia","Abdômen"],
  ["Abdominal na máquina","Abdômen"],
  ["Abdominal bicicleta","Abdômen"],
+ ["Abdominal em pé","Abdômen"],
  ["Abdominal remador","Abdômen"],
  ["Elevação de pernas","Abdômen"],
  ["Elevação de pernas na barra","Abdômen"],
@@ -833,6 +834,14 @@ async function iaEstimar(file){
 }
 document.addEventListener("change", ev => {
   if(ev.target && ev.target.id==="rFoto"){ const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(file) iaEstimar(file); }
+});
+document.addEventListener("change", ev => {
+  const el=ev.target, id=el && el.getAttribute && el.getAttribute("data-gml"); if(!id) return;
+  const g=dietaCfg().garrafas.find(x=>x.id===id); if(!g) return;
+  const ml=Math.round(num(el.value));
+  if(!(ml>=1 && ml<=5000)){ el.value=g.ml; toast("Volume entre 1 e 5000 ml."); return; }
+  gravarDietaCfg(c => { c.garrafas=c.garrafas.map(x=>x.id===id ? {id:x.id, nome:x.nome, ml} : x); });
+  el.value=ml; render();
 });
 function blocoFoto(f){
   if(!iaCfg().chave) return `<div style="margin-bottom:12px"><p class="muted" style="font-size:12.5px">Para estimar pela foto, cole a sua chave da API Gemini (criada em aistudio.google.com). Ela fica só neste aparelho.</p>
@@ -3974,9 +3983,11 @@ function renderFloat(){
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn" data-act="iaModelo">Salvar modelo</button>
           ${iaCfg().chave?`<button class="btn ghost" data-act="iaRemover">Remover chave</button>`:""}</div>
         <h3 style="margin-top:20px">Garrafas e copos</h3>
-        <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta.</p>
-        <div style="margin-top:8px">${c.garrafas.map(g=>`<div class="between" style="padding:6px 0;border-top:1px solid var(--line)">
-          <span>${esc(g.nome)} <span class="muted tnum">· ${fmtMl(g.ml)}</span></span>
+        <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta. Mude os ml direto no campo. O widget pequeno mostra os dois primeiros: use ↑ para escolher.</p>
+        <div style="margin-top:8px">${c.garrafas.map((g,i)=>`<div class="row" style="gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)">
+          <span class="grow" style="min-width:0">${esc(g.nome)}</span>
+          <input class="field tnum" style="width:76px" data-gml="${g.id}" inputmode="numeric" value="${g.ml}" aria-label="ml de ${esc(g.nome)}"><span class="muted" style="font-size:12.5px">ml</span>
+          <button class="btn ghost sm" data-act="subirGarrafa" data-id="${g.id}" aria-label="Subir ${esc(g.nome)}" ${i?"":"disabled"}>↑</button>
           <button class="btn ghost sm" data-act="rmGarrafa" data-id="${g.id}" aria-label="Remover ${esc(g.nome)}">✕</button></div>`).join("")||`<p class="muted" style="font-size:13px">Nenhuma. Adicione abaixo ou restaure o padrão.</p>`}</div>
         <div class="row" style="gap:8px;margin-top:10px">
           <input class="field grow" id="cGNome" maxlength="30" placeholder="Nome (ex.: Minha garrafa)" value="${esc(f.gnome)}" aria-label="Nome da garrafa">
@@ -4448,6 +4459,7 @@ document.addEventListener("click", ev => {
       if(!(ml>=1 && ml<=5000)){ toast("Volume entre 1 e 5000 ml."); break; }
       gravarDietaCfg(c => { c.garrafas=c.garrafas.concat({id:uid(), nome:nome.slice(0,30), ml}).slice(0,12); });
       cfgDieta.gnome=""; cfgDieta.gml=""; render(); renderFloat(); toast("Garrafa adicionada."); break; }
+    case "subirGarrafa": gravarDietaCfg(c => { const l=c.garrafas.slice(), i=l.findIndex(g=>g.id===id); if(i>0){ [l[i-1],l[i]]=[l[i],l[i-1]]; c.garrafas=l; } }); render(); renderFloat(); break;
     case "rmGarrafa": gravarDietaCfg(c => { c.garrafas=c.garrafas.filter(g=>g.id!==id); }); render(); renderFloat(); break;
     case "padraoGarrafas": gravarDietaCfg(c => { c.garrafas=GARRAFAS_PADRAO.map(([nome,ml])=>({id:uid(), nome, ml})); }); render(); renderFloat(); break;
     case "novaMedida": formMed={t:Date.now(), valores:{}}; renderFloat(); break;
@@ -5040,6 +5052,7 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
                       {t:"cardios",itens:[{uuid,tipo,min,timestamp,fcMedia,fcMax,fcMin}]}  (cardio feito no relógio)
                       {t:"fc",itens:[{timestamp,bpm}]}  (leituras de frequência cardíaca durante o treino; sem repetir)
                       {t:"agua",itens:[{uuid,ml,timestamp}]}  (água somada pelo widget; confirmada com "confirmar")
+                      {t:"garrafas",itens:[{i,ml}]}  (valor de botão trocado no widget de água)
                       {t:"abrir",tela:"refeicaoLivre"}  (toque no widget: abre o formulário já marcado como livre)
    Contrato completo para quem escreve a casca: CASCA.md.
    Série do relógio: preenche a próxima série (de trabalho) em aberto do exercício e marca ✓, como o
@@ -5152,6 +5165,17 @@ function ponteAbrirLivre(){
   render();
   const e=document.getElementById("rNome"); if(e) e.focus();
 }
+/* Valor de botão trocado no widget: {i: posição na lista, ml}. Repetir a mensagem não muda nada. */
+function ponteReceberGarrafas(itens){
+  if(!Array.isArray(itens)) return;
+  const l=dietaCfg().garrafas.slice(); let mudou=false;
+  itens.forEach(it => {
+    const i=it && it.i, ml=Math.round(+(it && it.ml));
+    if(!Number.isInteger(i) || !l[i] || !(ml>=1 && ml<=5000) || l[i].ml===ml) return;
+    l[i]={id:l[i].id, nome:l[i].nome, ml}; mudou=true;
+  });
+  if(mudou){ gravarDietaCfg(c => { c.garrafas=l; }); render(); renderFloat(); }
+}
 function ponteReceberAgua(itens){
   if(!Array.isArray(itens) || !itens.length) return;
   const vistos = Array.isArray(S.meta && S.meta.aguaRelogio) ? S.meta.aguaRelogio.slice() : [];
@@ -5177,6 +5201,7 @@ function ponteIniciar(){
   PONTE.onmessage = ev => { try{ const m=JSON.parse(ev.data);
     if(m && m.t==="series") ponteReceber(m.itens); else if(m && m.t==="cardios") ponteReceberCardios(m.itens);
     else if(m && m.t==="agua") ponteReceberAgua(m.itens);
+    else if(m && m.t==="garrafas") ponteReceberGarrafas(m.itens);
     else if(m && m.t==="abrir" && m.tela==="refeicaoLivre") ponteAbrirLivre();
     else if(m && m.t==="fc") fcReceber(m.itens); }catch(e){} };
   ponteEnviar({t:"pronto"});
