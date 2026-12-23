@@ -690,6 +690,7 @@ function vDieta(){
         <button class="btn ghost sm" data-act="aguaRm" data-id="${r.id}" aria-label="Remover ${fmtMl(r.ml)} às ${horaDe(r.t)}">✕</button></div>`).join("")}
       <button class="btn sm" style="margin-top:6px" data-act="aguaDesfazer">Desfazer último</button></div>`:""}
   </div>`;
+  h+=cartaoPlano();
   h+=`<div class="card stack"><div class="between"><h3>Refeições</h3><button class="btn primary sm" data-act="novaRef">+ Refeição</button></div>
     ${linhaLivres(cfg)}
     ${totaisRef(refs, cfg)}
@@ -700,6 +701,43 @@ function vDieta(){
       :`<p class="muted" style="font-size:13.5px;margin-top:8px">Nenhuma refeição neste dia. Escreva o que comeu do seu jeito; calorias e macros são opcionais.</p>`}
   </div>`;
   return h;
+}
+/* ---------- minha dieta (plano do nutricionista) ----------
+   O texto fica só nos dados do app (S.meta.plano, vai no backup). Nada do plano vai no código, que é público.
+   Formato: "# Nome da refeição 07:00" abre a refeição; cada linha abaixo é um item; "|" separa as substituições. */
+function lerPlano(txt){
+  const refs=[];
+  String(txt||"").split("\n").forEach(l=>{
+    l=l.trim(); if(!l) return;
+    if(l[0]==="#"){
+      let nome=l.replace(/^#+\s*/,""), hora="";
+      const m=nome.match(/(?:^|\s)([01]?\d|2[0-3])[:h]([0-5]\d)\s*$/);
+      if(m){ hora=m[1].padStart(2,"0")+":"+m[2]; nome=nome.slice(0,m.index).trim(); }
+      refs.push({nome:nome||"Refeição", hora, itens:[]});
+    } else {
+      if(!refs.length) refs.push({nome:"Refeição", hora:"", itens:[]});
+      const op=l.replace(/^[-•]\s*/,"").split("|").map(x=>x.trim()).filter(Boolean);
+      if(op.length) refs[refs.length-1].itens.push(op);
+    }
+  });
+  return refs;
+}
+// refeição aberta por padrão (só hoje): a última cujo horário já chegou, com 30 min de antecedência
+function refeicaoDaVez(refs){
+  const d=new Date(), agora=d.getHours()*60+d.getMinutes()+30;
+  let vez=-1, melhor=-1;
+  refs.forEach((r,i)=>{ if(!r.hora) return; const m=+r.hora.slice(0,2)*60 + +r.hora.slice(3); if(m<=agora && m>melhor){ melhor=m; vez=i; } });
+  return vez<0 ? 0 : vez;
+}
+function cartaoPlano(){
+  const refs=lerPlano(S.meta && S.meta.plano);
+  const cab=`<div class="between"><h3>Minha dieta</h3><button class="btn ghost sm" data-act="abrirPlano">${refs.length?"Editar":"Colar dieta"}</button></div>`;
+  if(!refs.length) return `<div class="card stack">${cab}<p class="muted" style="font-size:13.5px;margin-top:6px">Cole aqui o plano do nutricionista para consultar no dia.</p></div>`;
+  const vez=dietaOff===0 ? refeicaoDaVez(refs) : -1;
+  return `<div class="card stack">${cab}${refs.map((r,i)=>`<details ${i===vez?"open":""} style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
+      <summary style="cursor:pointer;min-height:28px"><strong>${esc(r.nome)}</strong>${r.hora?` <span class="muted tnum">· ${r.hora}</span>`:""}</summary>
+      ${r.itens.map(op=>`<div style="margin-top:8px;font-size:14px">${esc(op[0])}${op.length>1?`<span class="muted" style="display:block;font-size:12.5px">ou ${esc(op.slice(1).join(" · ou "))}</span>`:""}</div>`).join("")}
+    </details>`).join("")}</div>`;
 }
 function totaisRef(refs, cfg){
   // só mostra o que alguma refeição do dia informou; refeição só com texto não vira "0 kcal"
@@ -721,6 +759,8 @@ function linhaLivres(cfg){
   const txt = lim ? `${n} de ${lim}${n>lim?` · ${n-lim} acima`:""}` : String(n);
   return `<p class="muted tnum" style="font-size:13px;margin-top:6px">Refeições livres ${dietaOff-((new Date(diaIni(dietaOff)).getDay()+6)%7)===-((new Date().getDay()+6)%7)?"nesta":"na"} semana: <strong style="color:var(${lim&&n>lim?"--red":"--ink"})">${txt}</strong></p>`;
 }
+/* limite do texto da dieta */
+var PLANO_MAX=8000;
 /* ---------- estimativa pela foto (API Gemini) ----------
    A chave é do próprio usuário e fica só neste aparelho, fora de S: não vai para o backup nem para o código.
    A foto é reduzida, enviada ao Google e não é guardada. O resultado só preenche o formulário; quem salva é o usuário. */
@@ -847,7 +887,7 @@ let resumoEx = null;                // exercício que acabou de ser concluído
 let formCardio = null;              // registro de cardio sendo criado ou editado
 let assistente = null;              // montagem de plano personalizado
 let formMed = null, cfgMed = false, medAberta = null;   // aba Medidas
-let dietaOff = 0, formRef = null, cfgDieta = null;       // aba Dieta: dia mostrado (0 = hoje, -1 = ontem...), formulário de refeição, configuração
+let dietaOff = 0, formRef = null, cfgDieta = null, formPlano = null;       // aba Dieta: dia mostrado (0 = hoje, -1 = ontem...), formulário de refeição, configuração
 let enfaseModelo = "E";             // ênfase escolhida na hora de aplicar um modelo pronto (não é salva)
 let cardioLimite = 15;
 let cardioVisao = "semana", cardioMes = null;   // aba Cardio: Semana | Mês; mês exibido (início do mês, null = atual)
@@ -1331,6 +1371,9 @@ function migrar(){
     if(r.livre!==true) delete r.livre;
     [["kcal",5000],["p",500],["c",500],["g",500]].forEach(([k,mx]) => { if(!(Number.isFinite(r[k]) && r[k]>=0 && r[k]<=mx)) delete r[k]; else r[k]=Math.round(r[k]*10)/10; });
   });
+  if(obj(S.meta) && S.meta.plano!==undefined){
+    if(typeof S.meta.plano!=="string" || !S.meta.plano.trim()) delete S.meta.plano; else S.meta.plano=S.meta.plano.slice(0,PLANO_MAX);
+  }
   if(S.meta && S.meta.dieta!==undefined){
     const d=S.meta.dieta;
     if(!obj(d)) delete S.meta.dieta;
@@ -2483,6 +2526,7 @@ function guardarRascunhos(){
   if(formMed) lerFormMedida();
   if(formRef) lerFormRef();
   if(cfgDieta) lerCfgDieta();
+  if(formPlano){ const e=document.getElementById("planoTxt"); if(e) formPlano.texto=e.value; }
   if(sheetText && sheetText.mode!=="copy"){ const ta=$("#bkTa"); if(ta) sheetText.text=ta.value; }
   if(exEdit){ const n=$("#exNome"); if(n) exNomeRascunho=n.value; }
   if(progGer){ const n=$("#progNome"); if(n) progNomeRascunho=n.value; }
@@ -3877,6 +3921,15 @@ function renderFloat(){
         ${f.id?`<button class="btn wide danger" style="margin-top:8px" data-act="apagarRef">Apagar refeição</button>`:""}
       </div></div></div>`);
   }
+  if(formPlano){
+    host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharPlano"><div class="sheet" data-stop="1">
+      <header><h2>Minha dieta</h2><button class="btn sm" data-act="fecharPlano">Fechar</button></header>
+      <div class="body">
+        <p class="muted" style="font-size:12.5px">Uma refeição começa com # e o horário. Cada linha abaixo é um item. Substituições vão separadas por |.</p>
+        <textarea class="field" id="planoTxt" rows="14" maxlength="${PLANO_MAX}" aria-label="Plano alimentar" style="margin-top:8px;width:100%" placeholder="# Café da manhã 07:00&#10;Pão 50 g | Tapioca 50 g&#10;Ovo 2 un">${esc(formPlano.texto)}</textarea>
+        <button class="btn primary wide stack" data-act="salvarPlano">Salvar dieta</button>
+      </div></div></div>`);
+  }
   if(cfgDieta){
     const c=dietaCfg(), f=cfgDieta;
     host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharCfgDieta"><div class="sheet" data-stop="1">
@@ -4346,6 +4399,13 @@ document.addEventListener("click", ev => {
     case "apagarRef": { const id0=formRef&&formRef.id; if(!id0) break; formRef=null; renderFloat();
       pedirConfirmacao("Apagar esta refeição?","Ela sai do total do dia. Não dá para desfazer.","Apagar",
         () => { S.refeicoes=S.refeicoes.filter(x=>x.id!==id0); save(); render(); toast("Refeição apagada."); }); break; }
+    case "abrirPlano": formPlano={texto:(S.meta&&S.meta.plano)||""}; renderFloat(); break;
+    case "fecharPlano": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
+      formPlano=null; renderFloat(); break;
+    case "salvarPlano": { const e=document.getElementById("planoTxt"); if(!e||!formPlano) break;
+      const v=e.value.replace(/\r/g,"").trim().slice(0,PLANO_MAX);
+      if(v) S.meta.plano=v; else delete S.meta.plano;
+      formPlano=null; save(); render(); renderFloat(); toast(v?"Dieta salva.":"Dieta apagada."); break; }
     case "abrirCfgDieta": { const c=dietaCfg(); cfgDieta={metaAgua:c.metaAgua, metaKcal:c.metaKcal||"", limiteLivres:c.limiteLivres, gnome:"", gml:""}; renderFloat(); break; }
     case "fecharCfgDieta": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       cfgDieta=null; renderFloat(); render(); break;
@@ -4759,7 +4819,7 @@ document.addEventListener("keydown", ev => {
   }
   if(ev.key==="Escape" && analise){ fecharAnalise(); return; }
   if(ev.key==="Escape" && videoEx){ videoEx=null; desenharVideo(); return; }
-  if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||moverRot||exEdit||resumoEx!==null||resumoFC||formCardio||assistente||formMed||cfgMed||formRef||cfgDieta)){ resumoFC=null; picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; moverRot=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; formRef=null; cfgDieta=null; renderFloat(); }
+  if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||moverRot||exEdit||resumoEx!==null||resumoFC||formCardio||assistente||formMed||cfgMed||formRef||cfgDieta||formPlano)){ resumoFC=null; picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; moverRot=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; formRef=null; cfgDieta=null; formPlano=null; renderFloat(); }
   if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && !videoEx && !analise && document.activeElement && document.activeElement.tagName!=="INPUT"){
     if(ev.key==="ArrowLeft" && focoIdx>0){ focoIdx--; render(); }
     if(ev.key==="ArrowRight" && focoIdx<S.active.entries.length-1){ focoIdx++; render(); }
