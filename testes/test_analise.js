@@ -215,7 +215,7 @@ function serie(opc){
   t(!!semVideo || naBusca>0, "exercício sem vídeo também tem o botão");
   if(naBusca){ d.querySelector('#float .pick [data-act="analisar"]').click(); await esperar(20);
     t(/Analisar ·/.test(A()), "busca: abre a análise sem escolher o exercício");
-    if(/Supino/.test(A())){ await escolher(); t(/ainda não tem avisos próprios/.test(A()), "exercício sem regras: diz que só compara"); } else t(true,"");
+    if(/Supino/.test(A())){ await escolher(); t(/Confiro também: antebraço reto embaixo/.test(A()), "supino: confere o antebraço"); } else t(true,"");
     clique(w,'[data-act="fecharAnalise"]'); await esperar(20); }
 
   // 7. modelo vindo de backup com tamanho errado não entra

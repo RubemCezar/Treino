@@ -1917,8 +1917,8 @@ const AN_MAX_SEG = 60, AN_AMOSTRAS = 24;
 // pontos usados (índices do MediaPipe), por lado: ombro, cotovelo, punho, quadril, joelho, tornozelo, calcanhar, ponta do pé
 const AN_LADO = {e:[11,13,15,23,25,27,29,31], d:[12,14,16,24,26,28,30,32]};
 const AN_LIGA = [[0,1],[1,2],[0,3],[3,4],[4,5],[5,6],[6,7],[5,7]];
-const AN_JUNTAS = {joelho:"Joelho", quadril:"Quadril", cotovelo:"Cotovelo", ombro:"Ombro"};
-const AN_VERTICE = {joelho:4, quadril:3, cotovelo:1, ombro:0};   // onde escrever o ângulo no desenho
+const AN_JUNTAS = {joelho:"Joelho", quadril:"Quadril", cotovelo:"Cotovelo", ombro:"Ombro", tornozelo:"Tornozelo"};
+const AN_VERTICE = {joelho:4, quadril:3, cotovelo:1, ombro:0, tornozelo:5};   // onde escrever o ângulo no desenho
 let analise = null;          // {exId, fase:"inicio"|"lendo"|"pronto"|"erro", ...}; não vai para S
 let poseTs = 0;
 
@@ -2168,6 +2168,7 @@ function processarAnalise(bruto){
     quadril:  pts.map(p => g(p,0)&&g(p,3)&&g(p,4) ? anAngulo(p[0],p[3],p[4]) : null),
     cotovelo: pts.map(p => g(p,0)&&g(p,1)&&g(p,2) ? anAngulo(p[0],p[1],p[2]) : null),
     ombro:    pts.map(p => g(p,1)&&g(p,0)&&g(p,3) ? anAngulo(p[1],p[0],p[3]) : null),
+    tornozelo:pts.map(p => g(p,4)&&g(p,5)&&g(p,7) ? anAngulo(p[4],p[5],p[7]) : null),   // panturrilha
     tronco:   pts.map(p => g(p,0)&&g(p,3) ? Math.abs(Math.atan2(p[0][0]-p[3][0], p[3][1]-p[0][1]))*180/Math.PI : null)
   };
   Object.keys(brutos).forEach(k => {
@@ -2228,56 +2229,144 @@ function anCoxa(d, r){                       // tamanho da coxa na repetição (
   v.sort((a,b)=>a-b); return v.length ? v[Math.floor(v.length/2)] : null;
 }
 const anPerto = (r, raio) => [Math.max(r.partida, r.virada-raio), Math.min(r.chegada, r.virada+raio)];
+/* Regras por exercício (versão 2, 24/12/2026): base no que o Samuel Meller diz da execução e,
+   onde ele não fala, na maioria de 3 vídeos de influenciadores. Os números são um começo, para ajustar.
+   Texto que começa com "dica:" é só informativo (roubo leve ou ponto que depende da pessoa). */
+function anPonta(s, r, ponta){              // quadro do maior ou menor valor do sinal na repetição
+  let k=-1; if(!s) return k;
+  for(let i=r.partida;i<=r.chegada;i++){ const x=s[i]; if(x==null) continue; if(k<0 || (ponta==="min" ? x<s[k] : x>s[k])) k=i; }
+  return k;
+}
+function anMediana(d, a, b, f){             // mediana de f(pontos) nos quadros a..b
+  const v=[]; for(let i=Math.max(0,a);i<=Math.min(d.pts.length-1,b);i++){ const p=d.pts[i]; if(!p) continue; const x=f(p); if(x!=null && numOk(x)) v.push(x); }
+  v.sort((x,y)=>x-y); return v.length ? v[Math.floor(v.length/2)] : null;
+}
+function anLargo(d, s, r){                  // a repetição com 0,4 s de cada lado (pega a postura de descanso)
+  let a=r.partida, b=r.chegada; const t0=d.ts[a]-0.4, t1=d.ts[b]+0.4;
+  while(a>0 && d.ts[a-1]>=t0) a--; while(b<d.ts.length-1 && d.ts[b+1]<=t1) b++;
+  return anTrechoVal(s, r, a, b);
+}
+function anTorso(d, r){
+  return anMediana(d, r.partida, r.chegada, p => p[0] && p[3] ? Math.hypot(p[0][0]-p[3][0], p[0][1]-p[3][1]) : null);
+}
 const AN_REGRA = {
   joelhoPe: () => ({nome:"joelho além da ponta do pé", f:(d,r) => {
     const T=anCoxa(d,r); if(!T) return null; const [a,b]=anPerto(r,3); let m=null;
     for(let i=a;i<=b;i++){ const p=d.pts[i]; if(p && p[4] && p[7]){ const x=(p[4][0]-p[7][0])*d.frente/T; if(m==null || x>m) m=x; } }
     return m!=null && m>0.12 ? "joelho passou da ponta do pé" : null; }}),
-  calcanhar: () => ({nome:"calcanhar no chão", f:(d,r) => {
+  calcanhar: dica => ({nome:"calcanhar no chão", f:(d,r) => {
     const T=anCoxa(d,r); if(!T) return null; let base=null, m=0;
     for(let i=r.partida;i<=r.chegada;i++){ const p=d.pts[i]; if(!(p && p[6] && p[7])) continue;
       if(!base){ base=[p[6][1], p[7][1]]; continue; }
       const sobe=(base[0]-p[6][1])/T, ponta=(base[1]-p[7][1])/T;      // y cresce para baixo
       if(sobe-Math.max(0,ponta) > m) m=sobe-Math.max(0,ponta); }
-    return m>0.08 ? "calcanhar saiu do chão" : null; }}),
+    return m>0.08 ? (dica?"dica: ":"")+"calcanhar saiu do chão" : null; }}),
   paralela: () => ({nome:"chegar à paralela", f:(d,r) => {
     const T=anCoxa(d,r); if(!T) return null; const [a,b]=anPerto(r,2); let m=null;
     for(let i=a;i<=b;i++){ const p=d.pts[i]; if(p && p[3] && p[4]){ const x=(p[4][1]-p[3][1])/T; if(m==null || x<m) m=x; } }
     return m!=null && m>0.1 ? "não chegou à paralela (quadril acima do joelho)" : null; }}),
-  joelhoTravado: () => ({nome:"joelho sem travar em cima", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
-    return v && v.mx>172 ? "esticou o joelho até travar" : null; }}),
+  // o sinal não fecha o bastante: desceu pouco, pouca amplitude, não alongou
+  fechaPouco: (sinal, lim, nome, texto) => ({nome, f:(d,r) => { const v=anTrechoVal(d.sinais[sinal], r);
+    return v && v.mn>lim ? texto+" (chegou a "+graus(v.mn)+")" : null; }}),
   extJoelho: () => ({nome:"perna estendida toda", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
     return v && v.mx<160 ? "não estendeu a perna toda (chegou a "+graus(v.mx)+")" : null; }}),
   extCotovelo: (lim, onde) => ({nome:"braço estendido "+onde, f:(d,r) => { const v=anTrechoVal(d.sinais.cotovelo, r);
     return v && v.mx<lim ? "não estendeu o braço "+onde+" (chegou a "+graus(v.mx)+")" : null; }}),
-  cotoveloParado: () => ({nome:"cotovelo parado", f:(d,r) => { const v=anTrechoVal(d.sinais.ombro, r);
-    return v && v.var>25 ? "cotovelo saiu do lugar (o braço mexeu "+graus(v.var)+")" : null; }}),
-  balanco: lim => ({nome:"tronco firme", f:(d,r) => { const v=anTrechoVal(d.sinais.tronco, r);
-    return v && v.var>lim ? "tronco balançou "+graus(v.var) : null; }}),
+  cotoveloParado: (lim=25) => ({nome:"cotovelo parado", f:(d,r) => { const v=anLargo(d, d.sinais.ombro, r);
+    return v && v.var>lim ? "cotovelo saiu do lugar (o braço mexeu "+graus(v.var)+")" : null; }}),
+  // uma junta que deveria ficar parada mexeu: braço dobrou, quadril mexeu
+  mudou: (sinal, lim, nome, texto) => ({nome, f:(d,r) => { const v=anLargo(d, d.sinais[sinal], r);
+    return v && v.var>lim ? texto+" ("+graus(v.var)+")" : null; }}),
+  balanco: (lim, texto, nome) => ({nome:nome||"tronco firme", f:(d,r) => { const v=anLargo(d, d.sinais.tronco, r);
+    return v && v.var>lim ? (texto||"tronco balançou")+" "+graus(v.var) : null; }}),
   joelhoStiff: () => ({nome:"joelho quase reto", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
     return v && v.mn<135 ? "dobrou demais o joelho (chegou a "+graus(v.mn)+")" : null; }}),
+  joelhoReto: () => ({nome:"joelho estendido", f:(d,r) => { const v=anTrechoVal(d.sinais.joelho, r);
+    return v && v.mn<160 ? "joelho dobrou (chegou a "+graus(v.mn)+")" : null; }}),
   extQuadril: () => ({nome:"quadril estendido em cima", f:(d,r) => { const v=anTrechoVal(d.sinais.quadril, r);
     return v && v.mx<160 ? "não estendeu o quadril em cima (chegou a "+graus(v.mx)+")" : null; }}),
   linhaCorpo: () => ({nome:"corpo em linha", f:(d,r) => { let m=null;
     for(let i=r.partida;i<=r.chegada;i++){ const p=d.pts[i]; if(p && p[0] && p[3] && p[5]){ const a=anAngulo(p[0],p[3],p[5]); if(a!=null && (m==null || a<m)) m=a; } }
-    return m!=null && m<155 ? "quadril saiu da linha do corpo" : null; }})
+    return m!=null && m<155 ? "quadril saiu da linha do corpo" : null; }}),
+  // descida (fase excêntrica) em menos de ~1 s; fecha = a excêntrica diminui o ângulo do sinal
+  descida: (sinal, fecha) => ({nome:"descida controlada", f:(d,r) => {
+    const s=d.sinais[sinal], v=anTrechoVal(s, r); if(!v || v.var<15) return null;
+    const z=0.05*v.var, comeco = x => fecha ? x>=v.mx-z : x<=v.mn+z, fim = x => fecha ? x<=v.mn+z : x>=v.mx-z;
+    let ult=-1;
+    for(let i=r.partida;i<=r.chegada;i++){ const x=s[i]; if(x==null) continue;
+      if(comeco(x)) ult=i; else if(fim(x) && ult>=0) return d.ts[i]-d.ts[ult] < 0.65 ? "dica: descida rápida, desça em uns 2 s" : null; }
+    return null; }}),
+  // tempo parado na ponta (alongamento ou contração), mesmo que fique entre duas repetições
+  pausa: (sinal, ponta, nome, texto) => ({nome, f:(d,r) => {
+    const s=d.sinais[sinal], v=anTrechoVal(s, r); if(!v || v.var<15) return null;
+    const k=anPonta(s, r, ponta); if(k<0) return null;
+    const perto = x => x!=null && Math.abs(x-s[k]) <= 0.08*v.var;
+    let a=k, b=k; while(a>0 && perto(s[a-1])) a--; while(b<s.length-1 && perto(s[b+1])) b++;
+    return d.ts[b]-d.ts[a] < 0.6 ? texto : null; }}),
+  quadrilBanco: (texto, dica) => ({nome:"quadril no banco", f:(d,r) => {
+    const T=anCoxa(d,r); if(!T) return null; let base=null, m=0;
+    for(let i=r.partida;i<=r.chegada;i++){ const p=d.pts[i]; if(!(p && p[3])) continue;
+      if(base==null){ base=p[3][1]; continue; } const x=(base-p[3][1])/T; if(x>m) m=x; }
+    return m>0.15 ? (dica?"dica: ":"")+texto : null; }}),
+  // embaixo (cotovelo mais fechado), o punho deve ficar em cima do cotovelo
+  antebraco: () => ({nome:"antebraço reto embaixo", f:(d,r) => {
+    const k=anPonta(d.sinais.cotovelo, r, "min"); if(k<0) return null;
+    const m=anMediana(d, k-2, k+2, p => p[1] && p[2] ? Math.atan2(Math.abs(p[2][0]-p[1][0]), Math.abs(p[2][1]-p[1][1]))*180/Math.PI : null);
+    return m!=null && m>20 ? "antebraço inclinado embaixo ("+graus(m)+")" : null; }}),
+  // puxada: no fim da puxada, cotovelo muito atrás do tronco vira remada (a testar)
+  cotoveloAtras: () => ({nome:"cotovelo ao lado do tronco", f:(d,r) => {
+    const L=anTorso(d,r), k=anPonta(d.sinais.cotovelo, r, "min"); if(!L || k<0) return null;
+    const m=anMediana(d, k-2, k+2, p => p[0] && p[1] ? (p[1][0]-p[0][0])*d.frente/L : null);
+    return m!=null && m<-0.3 ? "dica: cotovelo terminou atrás do corpo, virou remada" : null; }}),
+  maoAbaixo: () => ({nome:"mão na altura do ombro", f:(d,r) => {
+    const L=anTorso(d,r); if(!L) return null; const [a,b]=anPerto(r,2);
+    const m=anMediana(d, a, b, p => p[0] && p[2] ? (p[2][1]-p[0][1])/L : null);
+    return m!=null && m>0.25 ? "dica: mão abaixo do ombro" : null; }}),
+  joelhoQuadril: () => ({nome:"joelho na altura do quadril", f:(d,r) => {
+    const T=anCoxa(d,r), k=anPonta(d.sinais.quadril, r, "min"); if(!T || k<0) return null;
+    const m=anMediana(d, k-2, k+2, p => p[3] && p[4] ? (p[4][1]-p[3][1])/T : null);
+    return m!=null && m>0.1 ? "joelho não chegou à altura do quadril" : null; }})
 };
-// grupo pelo nome do exercício (vale também para os criados pela pessoa com nome parecido)
+// grupo pelo nome do exercício (vale também para os criados pela pessoa com nome parecido);
+// os grupos específicos vêm antes dos gerais
+const R = AN_REGRA;
 const AN_GRUPOS = [
-  [n => n.startsWith("agachamento"), () => [AN_REGRA.joelhoPe(), AN_REGRA.calcanhar(), AN_REGRA.paralela()]],
-  [n => n.startsWith("leg_press"), () => [AN_REGRA.joelhoTravado()]],
-  [n => n.startsWith("cadeira_extensora"), () => [AN_REGRA.extJoelho()]],
-  [n => n.startsWith("rosca") && !n.startsWith("rosca_de_punho") && n!=="rosca_21",
-     () => [AN_REGRA.cotoveloParado(), AN_REGRA.balanco(12), AN_REGRA.extCotovelo(150,"embaixo")]],
+  [n => /^agachamento_(no_|na_)?smith/.test(n), () => [R.paralela(), R.calcanhar(true), R.descida("joelho",true)]],
+  [n => /^(agachamento_)?(hack|pendulo)/.test(n), () => [R.fechaPouco("joelho",90,"descer até o fim","desceu pouco"), R.descida("joelho",true)]],
+  [n => n.startsWith("agachamento"), () => [R.joelhoPe(), R.calcanhar(), R.paralela(), R.descida("joelho",true)]],
+  [n => n.startsWith("panturrilha") && !n.includes("sentad"), () => [R.joelhoReto(),
+     R.pausa("tornozelo","min","pausa embaixo","sem pausa embaixo (fique 1 a 2 s alongado)"), R.descida("tornozelo",true)]],
+  [n => n.startsWith("leg_press") || n.startsWith("leg_horizontal"), () => [R.fechaPouco("joelho",90,"amplitude toda","pouca amplitude"), R.descida("joelho",true)]],
+  [n => n.startsWith("cadeira_extensora"), () => [R.extJoelho(), R.quadrilBanco("quadril saiu do banco"), R.descida("joelho",true)]],
+  [n => n.startsWith("cadeira_flexora"), () => [R.quadrilBanco("quadril saiu do banco"), R.descida("joelho",false)]],
+  [n => n.startsWith("mesa_flexora"), () => [R.quadrilBanco("quadril subiu do banco", true), R.descida("joelho",false)]],
+  [n => /^(stiff|levantamento_terra_romeno|bom_dia)/.test(n), () => [R.joelhoStiff(), R.descida("quadril",true)]],
+  [n => /^(elevacao_pelvica|ponte_de_gluteo|hip_thrust)/.test(n), () => [R.extQuadril(),
+     R.pausa("quadril","max","pausa em cima","dica: sem pausa em cima (segure 1 a 2 s)"), R.descida("quadril",true)]],
+  [n => n.startsWith("cadeira_abdutora"), () => [R.balanco(10, "tronco saiu do encosto", "tronco no encosto")]],
+  [n => n.startsWith("cadeira_adutora") || n.startsWith("abdominal_na_maquina"), () => []],
+  [n => n.startsWith("supino") && n.includes("halter"), () => [R.antebraco(), R.quadrilBanco("quadril saiu do banco"), R.descida("cotovelo",true)]],
+  [n => n.startsWith("supino"), () => [R.antebraco(), R.descida("cotovelo",true)]],
+  [n => n.startsWith("desenvolvimento"), () => [R.fechaPouco("cotovelo",90,"descer até o fim","desceu pouco"), R.antebraco(), R.balanco(12), R.descida("cotovelo",true)]],
+  [n => /^(crucifixo_na_maquina|peck_deck|voador)/.test(n), () => [R.balanco(10, "tronco mexeu"), R.mudou("cotovelo",25,"braço firme","braço dobrou")]],
+  [n => /^crucifixo_inv/.test(n), () => [R.balanco(10, "tronco mexeu"), R.maoAbaixo()]],
+  [n => /^cross_?over/.test(n), () => [R.balanco(12)]],
+  [n => n.startsWith("elevacao_lateral"), () => [R.balanco(15)]],
+  [n => n.startsWith("elevacao_frontal"), () => [R.balanco(12)]],
+  [n => n.startsWith("landmine"), () => [R.balanco(12, "tronco inclinou para trás")]],
+  [n => n.startsWith("triceps_frances"), () => [R.fechaPouco("cotovelo",70,"alongar embaixo","não alongou embaixo"), R.cotoveloParado(), R.descida("cotovelo",true)]],
   [n => n.startsWith("triceps_na_polia") || n==="triceps_unilateral_na_polia",
-     () => [AN_REGRA.extCotovelo(160,"todo"), AN_REGRA.cotoveloParado(), AN_REGRA.balanco(12)]],
-  [n => n.startsWith("triceps"), () => [AN_REGRA.extCotovelo(160,"todo"), AN_REGRA.cotoveloParado()]],
-  [n => n.startsWith("desenvolvimento"), () => [AN_REGRA.extCotovelo(155,"em cima"), AN_REGRA.balanco(12)]],
-  [n => n.startsWith("remada") && n!=="remada_alta" && n!=="remada_invertida_na_barra", () => [AN_REGRA.balanco(15)]],
-  [n => n.startsWith("puxada") || n.startsWith("pulldown"), () => [AN_REGRA.balanco(15)]],
-  [n => /^(stiff|levantamento_terra_romeno|bom_dia)/.test(n), () => [AN_REGRA.joelhoStiff()]],
-  [n => /^(elevacao_pelvica|ponte_de_gluteo)/.test(n), () => [AN_REGRA.extQuadril()]],
-  [n => n.startsWith("flexao_de_braco") || n==="flexao_diamante", () => [AN_REGRA.linhaCorpo()]]
+     () => [R.extCotovelo(160,"todo"), R.cotoveloParado(), R.balanco(12, "corpo balançou"), R.descida("cotovelo",true)]],
+  [n => n.startsWith("triceps"), () => [R.extCotovelo(160,"todo"), R.cotoveloParado()]],
+  [n => n.startsWith("pullover") || n.startsWith("pulldown_com_bracos"), () => [R.mudou("cotovelo",25,"braço firme","braço dobrou"), R.mudou("quadril",15,"quadril parado","quadril mexeu")]],
+  [n => n.startsWith("puxada") || n.startsWith("pulldown"), () => [R.balanco(15), R.cotoveloAtras(), R.descida("cotovelo",false)]],
+  [n => n.startsWith("remada_t_bar"), () => [R.balanco(8), R.descida("cotovelo",false)]],
+  [n => /^remada_(na_maquina|articulada)/.test(n), () => [R.balanco(10), R.descida("cotovelo",false)]],
+  [n => n.startsWith("remada") && n!=="remada_alta" && n!=="remada_invertida_na_barra", () => [R.balanco(15), R.descida("cotovelo",false)]],
+  [n => n.startsWith("rosca") && !n.startsWith("rosca_de_punho") && n!=="rosca_21",
+     () => [R.cotoveloParado(35), R.balanco(12), R.extCotovelo(150,"embaixo"), R.descida("cotovelo",false)]],
+  [n => /^(abdominal_infra_na_paralela|elevacao_de_(joelhos|pernas)_na_paralela|infra_na_paralela)/.test(n), () => [R.joelhoQuadril(), R.descida("quadril",false)]],
+  [n => n.startsWith("flexao_de_braco") || n==="flexao_diamante", () => [R.linhaCorpo()]]
 ];
 function anRegrasDe(exId){
   const n=slug(exById(exId).name||""), g=AN_GRUPOS.find(([casa]) => casa(n));
