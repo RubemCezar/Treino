@@ -11,5 +11,8 @@ const {esperar,t,fim,mem}=require("./harness.js");
   ponte.onmessage({data:JSON.stringify({t:"garrafas",itens:[{i:0,ml:750},{i:99,ml:100},{i:1,ml:0}]})}); await esperar(500);
   t(ultima().garrafas[0].ml===750,"valor novo volta para o widget");
   t(ultima().garrafas[1].ml===300 && ultima().garrafas.length===5,"posição ou valor inválido é ignorado");
+  const n=enviados.filter(m=>m.t==="aguaHoje").length;
+  ponte.onmessage({data:JSON.stringify({t:"garrafas",itens:[{i:0,ml:750}]})}); await esperar(100);
+  t(enviados.filter(m=>m.t==="aguaHoje").length===n+1,"troca repetida também é respondida");
   fim();
 })();

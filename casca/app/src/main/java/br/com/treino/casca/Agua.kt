@@ -109,7 +109,10 @@ object Agua {
     /** Troca o valor de um botao pelo widget; a pagina recebe e grava. */
     fun trocarBotao(c: Context, indice: Int, ml: Int) {
         if (ml !in 1..MAX_ML || indice < 0) return
-        gravarEdicoes(c, edicoes(c) + (indice to ml))
+        // Voltar ao valor que a pagina ja tem apaga a troca: guardada, ela desfaria depois uma mudanca feita no app.
+        val novas = edicoes(c) + (indice to ml)
+        val pagina = lerHoje(c)?.garrafas?.map { it.ml }
+        gravarEdicoes(c, if (pagina.isNullOrEmpty()) novas else pendentes(novas, pagina))
         atualizarWidgets(c)
         PonteWeb.empurrarSeries(c)
         Toast.makeText(c, "Botão agora soma ${formatar(ml)}", Toast.LENGTH_SHORT).show()
