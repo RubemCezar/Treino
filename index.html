@@ -1526,8 +1526,12 @@ const tipoSerie = st => st.tipo || (st.warm ? "A" : "T");
 const valida = st => tipoSerie(st)==="T";
 const proxTipo = st => ({T:"A", A:"P", P:"T"})[tipoSerie(st)];
 
-const par = (w,r) => num(w)>0 ? num(r)+"×"+fmt(num(w)) : num(r)+" reps";
-const parKg = (w,r) => num(w)>0 ? num(r)+"×"+fmt(num(w))+" kg" : num(r)+" reps";
+/* Isométricos (grupo Core: pranchas e hollow hold) são registrados por tempo: `r` guarda segundos e a carga não entra. */
+const porTempo = exId => exById(exId).muscle==="Core";
+const tempoTxt = seg => seg<60 ? Math.round(seg)+" s" : mmss(seg);
+const alvoTempo = reps => parseInt(reps,10)>=15 ? String(reps) : "";   // "8-12" de modelo antigo não é tempo
+const par = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+fmt(num(w)) : num(r)+" reps";
+const parKg = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+fmt(num(w))+" kg" : num(r)+" reps";
 const e1rm = (w,r) => w>0 && r>0 ? w*(1+r/30) : 0;
 function ton(kg){ return kg >= 1000 ? fmt(kg/1000)+" t" : Math.round(kg)+" kg"; }
 function mmss(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
@@ -1540,7 +1544,7 @@ function dateLabel(ts){
   return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"});
 }
 function volume(entries){
-  let v=0; entries.forEach(en => en.sets.forEach(s => { if(s.done && valida(s)) v += num(s.w)*num(s.r); })); return v;
+  let v=0; entries.forEach(en => { if(porTempo(en.exId)) return; en.sets.forEach(s => { if(s.done && valida(s)) v += num(s.w)*num(s.r); }); }); return v;
 }
 function doneSets(entries){ let n=0; entries.forEach(en=>en.sets.forEach(s=>{if(s.done&&valida(s))n++})); return n; }
 
@@ -1551,10 +1555,11 @@ function historyFor(exId, maquina){
     const en = se.entries.find(e => e.exId===exId);
     if(!en) return;
     if(alvo && (en.maquina||"").trim().toLowerCase()!==alvo) return;
-    const sets = en.sets.filter(s=>s.done && valida(s) && (num(s.w)>0 || num(s.r)>0));
+    const tp = porTempo(exId);
+    const sets = en.sets.filter(s=>s.done && valida(s) && ((!tp && num(s.w)>0) || num(s.r)>0));
     if(!sets.length) return;
     let bw=0, be=0, br=0, vol=0, reps=0, bset=null;
-    sets.forEach(s => { const w=num(s.w), r=num(s.r); vol+=w*r; reps+=r;
+    sets.forEach(s => { const w=tp?0:num(s.w), r=num(s.r); vol+=w*r; reps+=r;
       if(w>bw) bw=w; if(r>br) br=r;
       const e=e1rm(w,r); if(e>be) be=e;
       if(!bset || w>bset.w || (w===bset.w && r>bset.r)) bset={w,r}; });
@@ -1568,15 +1573,16 @@ function historyFor(exId, maquina){
    informada, o comportamento é o de sempre — olha tudo junto. */
 function bestFor(exId, exceptId, maquina){
   const alvo = maquina ? maquina.trim().toLowerCase() : null;
-  let w=0,e=0;
+  let w=0,e=0,seg=0;
+  const tp = porTempo(exId);
   S.sessions.forEach(se => {
     if(exceptId && se.id===exceptId) return;
     const en = se.entries.find(x=>x.exId===exId); if(!en) return;
     if(alvo && (en.maquina||"").trim().toLowerCase()!==alvo) return;
-    en.sets.forEach(s=>{ if(!s.done || !valida(s)) return; const W=num(s.w), R=num(s.r);
-      if(W>w) w=W; const E=e1rm(W,R); if(E>e) e=E; });
+    en.sets.forEach(s=>{ if(!s.done || !valida(s)) return; const W=tp?0:num(s.w), R=num(s.r);
+      if(tp && R>seg) seg=R; if(W>w) w=W; const E=e1rm(W,R); if(E>e) e=E; });
   });
-  return {w,e};
+  return {w,e,seg};
 }
 /* Última execução do exercício. Procura primeiro dentro do MESMO treino:
    o mesmo exercício no Push e no Upper vem em ordem e fadiga diferentes, então
@@ -2795,7 +2801,7 @@ function vTreinar(){
         ${aberta ? `<div class="sep"></div>` + (r.items.length
           ? r.items.map(it=>`<div class="between" style="padding:${comV?"2px":"4px"} 0;gap:8px">
               <span class="ellip grow">${esc(exById(it.exId).name)}</span>
-              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}${botaoAnalisarCurto(it.exId,exById(it.exId).name)}</div>`).join("")
+              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${porTempo(it.exId)?(alvoTempo(it.reps)?esc(it.reps)+" s":"tempo"):esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}${botaoAnalisarCurto(it.exId,exById(it.exId).name)}</div>`).join("")
           : `<p class="muted" style="font-size:13px">Dia sem exercícios ainda.</p>`) +
           `<div class="row" style="margin-top:10px;gap:6px">
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="-1" ${idx===0?"disabled":""} aria-label="Antes na sequência">↑</button>
@@ -2856,24 +2862,26 @@ function vTreinar(){
 }
 
 function cardExercicio(en, ei, foco, cabecalho){
-  const ex=exById(en.exId);
+  const ex=exById(en.exId), tp=porTempo(en.exId);
   const prev = lastSetsFor(en.exId, undefined, en.maquina);
   const rec = bestFor(en.exId, null, en.maquina);
   let prIdx=-1, prBest=0;
   if(rec.w>0) en.sets.forEach((st,si) => { if(!st.done || !valida(st)) return;
     const W=num(st.w), R=num(st.r), E=e1rm(W,R);
     if(W>0 && (W>rec.w+0.001 || E>rec.e+0.001) && E>prBest){ prBest=E; prIdx=si; } });
+  if(tp && rec.seg>0){ let maior=rec.seg;
+    en.sets.forEach((st,si) => { if(st.done && valida(st) && num(st.r)>maior){ maior=num(st.r); prIdx=si; } }); }
 
   let h = `<p class="muted" style="font-size:12.5px;margin-top:2px">${esc(ex.muscle)}${
-    prev ? (foco ? "" : " · última: "+prev.map(x=>par(x.w,x.r)).join(", "))
+    prev ? (foco ? "" : " · última: "+prev.map(x=>par(x.w,x.r,tp)).join(", "))
          : (en.maquina ? " · primeira vez nesta máquina" : " · primeira vez")}</p>`;
 
   if(typeof en.obs==="string" && en.obs) h += `<p style="font-size:13px;margin-top:8px;overflow-wrap:anywhere">📌 ${esc(en.obs)}</p>`;
 
   if(foco){
-    if(rec.w>0 || rec.e>0){
+    if(rec.w>0 || rec.e>0 || rec.seg>0){
       h += `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
-        <span class="tag pr">recorde ${rec.w>0?fmt(rec.w)+" kg":"índice "+Math.round(rec.e)}</span>
+        <span class="tag pr">recorde ${rec.seg>0?tempoTxt(rec.seg):rec.w>0?fmt(rec.w)+" kg":"índice "+Math.round(rec.e)}</span>
         <button class="chip" data-act="verProg" data-id="${en.exId}">Ver progressão</button></div>`;
     } else {
       h += `<div class="row" style="margin-top:8px"><button class="chip" data-act="verProg" data-id="${en.exId}">Ver progressão</button></div>`;
@@ -2888,7 +2896,7 @@ function cardExercicio(en, ei, foco, cabecalho){
   const comHist = foco && !!prev;
   h += (foco || cabecalho)
     ? `<div class="setrow head ${comHist?"comhist":""}" style="margin-top:10px">
-        <span>#</span><span>reps</span><span>kg</span>${comHist?"<span>última</span>":""}<span></span></div>`
+        <span>#</span><span>${tp?"segundos":"reps"}</span><span>${tp?"cronômetro":"kg"}</span>${comHist?"<span>última</span>":""}<span></span></div>`
     : `<div style="height:8px"></div>`;
 
   let nValida = 0;   // as válidas são numeradas 1,2,3... ignorando A e P
@@ -2906,13 +2914,34 @@ function cardExercicio(en, ei, foco, cabecalho){
         title="Série ${TIPOS_SERIE[tipoSerie(st)].nome} — toque para mudar"
         aria-label="${ehValida?"Série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}. Toque para mudar o tipo"
         style="border:0;background:none;font:inherit;cursor:pointer;${ehValida?"":"color:"+TIPOS_SERIE[tipoSerie(st)].cor+";font-weight:650"}">${rotulo}</button>
-      <input class="num" inputmode="numeric" data-k="${ei}-${si}-r" data-e="${ei}" data-s="${si}" data-f="r" value="${st.r!==""?esc(st.r):""}" placeholder="${st.sug?esc(st.sug.r):(ehValida?(en.reps?esc(en.reps):"0"):"—")}" aria-label="Repetições, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}">
-      <input class="num" inputmode="decimal" data-k="${ei}-${si}-w" data-e="${ei}" data-s="${si}" data-f="w" value="${st.w!==""?esc(st.w):""}" placeholder="${st.sug?esc(st.sug.w):(ehValida?"0":"—")}" aria-label="Carga em kg, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}${st.sug?", sugestão "+esc(st.sug.w):""}">
-      ${comHist?`<span class="hist">${p?par(p.w,p.r):"—"}</span>`:""}
+      <input class="num" inputmode="numeric" data-k="${ei}-${si}-r" data-e="${ei}" data-s="${si}" data-f="r" value="${st.r!==""?esc(st.r):""}" placeholder="${st.sug?esc(st.sug.r):(ehValida?(tp?esc(alvoTempo(en.reps))||"0":en.reps?esc(en.reps):"0"):"—")}" aria-label="${tp?"Segundos":"Repetições"}, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}">
+      ${tp ? `<button class="btn sm tnum" data-act="cron" data-i="${ei}" data-j="${si}" data-cron="${ei}-${si}" aria-label="${cron && cron.st===st?"Parar":"Iniciar"} cronômetro, série ${si+1}">${cron && cron.st===st?"■ "+tempoTxt(cronSeg()):"▶"}</button>`
+        : `<input class="num" inputmode="decimal" data-k="${ei}-${si}-w" data-e="${ei}" data-s="${si}" data-f="w" value="${st.w!==""?esc(st.w):""}" placeholder="${st.sug?esc(st.sug.w):(ehValida?"0":"—")}" aria-label="Carga em kg, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}${st.sug?", sugestão "+esc(st.sug.w):""}">`}
+      ${comHist?`<span class="hist">${p?par(p.w,p.r,tp):"—"}</span>`:""}
       <button class="chk ${st.done?"on":""}" data-act="check" data-i="${ei}" data-j="${si}" aria-pressed="${st.done?"true":"false"}" aria-label="Marcar como feita: ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome} de ${esc(ex.name)}">✓</button>
     </div>${si===prIdx?`<div style="margin:-2px 0 4px 34px"><span class="tag pr">recorde pessoal</span></div>`:""}`;
   });
   return h;
+}
+
+/* Cronômetro das séries por tempo: um por vez; guarda a própria série (sobrevive a redesenho). Não marca o ✓. */
+let cron = null, cronTimer = 0;
+const cronSeg = () => cron ? Math.max(0, Math.round((Date.now()-cron.ini)/1000)) : 0;
+function cronSerieViva(){ return !!(cron && S.active && S.active.entries.some(en=>en.sets.includes(cron.st))); }
+function cronParar(){
+  if(!cron) return;
+  if(cronSerieViva() && cronSeg()>0) cron.st.r=String(cronSeg());
+  cron=null; clearInterval(cronTimer);
+}
+function cronIniciar(st){
+  cronParar(); cron={st, ini:Date.now()};
+  cronTimer=setInterval(() => {
+    if(!cronSerieViva()){ cron=null; clearInterval(cronTimer); return; }
+    for(let i=0;i<S.active.entries.length;i++){
+      const j=S.active.entries[i].sets.indexOf(cron.st); if(j<0) continue;
+      const b=document.querySelector('[data-cron="'+i+'-'+j+'"]'); if(b) b.textContent="■ "+tempoTxt(cronSeg());
+    }
+  }, 250);
 }
 
 /* três séries em branco, já com a sugestão do último treino daquele exercício */
@@ -2982,11 +3011,12 @@ function proximoPendente(depois){
 
 function metricasEx(sets){
   const val = sets.filter(s=>s.done!==false && valida(s));
+  const maior = Math.max(0, ...val.map(s=>num(s.r)));
   let reps=0, carga=0, indice=0, volume=0;
   val.forEach(s=>{ const w=num(s.w), r=num(s.r);
     reps+=r; volume+=w*r; if(w>carga) carga=w;
     const e=e1rm(w,r); if(e>indice) indice=e; });
-  return {series:val.length, reps, carga, indice, volume};
+  return {series:val.length, reps, carga, indice, volume, maior};
 }
 
 function comparativoEx(exId, setsAtuais, maquina){
@@ -2996,11 +3026,11 @@ function comparativoEx(exId, setsAtuais, maquina){
           mesmoTreino: u ? u.mesmoTreino : true, ondeFoi: u ? u.nome : ""};
 }
 
-function melhorSerie(sets){
+function melhorSerie(sets, tp){
   let b=null;
   sets.forEach(s => { const w=num(s.w), r=num(s.r);
     if(!b || w>b.w || (w===b.w && r>b.r)) b={w,r}; });
-  return b ? par(b.w,b.r) : "—";
+  return b ? par(b.w,b.r,tp) : "—";
 }
 
 function sessaoAberta(ei, en){
@@ -3042,7 +3072,7 @@ function vSession(){
           <h3 class="ellip">${esc(ex.name)}${pulado?` <span class="tag" style="background:var(--track);color:var(--muted)">pulado</span>`:""}</h3>
           ${aberto ? "" : `<p class="muted" style="font-size:12.5px">${
               pulado ? "você pulou este exercício"
-              : feitas.length ? feitas.length+" série"+(feitas.length===1?"":"s")+" · melhor "+melhorSerie(feitas)
+              : feitas.length ? feitas.length+" série"+(feitas.length===1?"":"s")+" · melhor "+melhorSerie(feitas, porTempo(en.exId))
                             : (soAquece ? "só aquecimento/preparação" : "sem séries")}</p>`}
         </div>
         ${botaoVideo(en.exId, ex.name)}
@@ -3093,7 +3123,7 @@ function vEdit(){
         </div></div>
       <div class="row" style="margin-top:10px;gap:8px">
         <label class="muted grow" style="font-size:12.5px">séries<input class="field" style="margin-top:4px" type="number" min="1" max="20" data-item="${i}" data-f="sets" value="${it.sets}"></label>
-        <label class="muted grow" style="font-size:12.5px">reps alvo<input class="field" style="margin-top:4px" maxlength="12" data-item="${i}" data-f="reps" value="${esc(it.reps)}"></label>
+        <label class="muted grow" style="font-size:12.5px">${porTempo(it.exId)?"tempo alvo (s)":"reps alvo"}<input class="field" style="margin-top:4px" maxlength="12" data-item="${i}" data-f="reps" value="${porTempo(it.exId)?esc(alvoTempo(it.reps)||(parseInt(it.reps,10)<15?"":it.reps)):esc(it.reps)}"></label>
         <label class="muted grow" style="font-size:12.5px">descanso (s)<input class="field" style="margin-top:4px" type="number" min="0" max="600" step="15" data-item="${i}" data-f="rest" value="${it.rest}"></label>
       </div>
       <label class="muted" style="display:block;font-size:12.5px;margin-top:8px">observação<input class="field" style="margin-top:4px;font-size:14px" maxlength="200" data-item="${i}" data-f="obs" value="${esc(it.obs||"")}" placeholder="Ex.: banco no 3, pegada fechada"></label></div>`;
@@ -3200,8 +3230,8 @@ function listaExercicios(se, aberto){
       <div class="between"><span class="ellip grow">${esc(exById(en.exId).name)}${en.maquina?` <span class="muted" style="font-size:12px">· ${esc(en.maquina)}</span>`:""}</span>
         <span class="muted" style="font-size:13px;white-space:nowrap">${rotulo}</span></div>
       ${aberto ? `<p class="muted tnum" style="font-size:13px;margin-top:3px">${
-          extras.map(x=>`<span style="color:${TIPOS_SERIE[tipoSerie(x)].cor}">${TIPOS_SERIE[tipoSerie(x)].rot}</span> ${par(x.w,x.r)}`).concat(
-          sets.map(x=>par(x.w,x.r))).join("   ")}</p>` : ""}
+          extras.map(x=>`<span style="color:${TIPOS_SERIE[tipoSerie(x)].cor}">${TIPOS_SERIE[tipoSerie(x)].rot}</span> ${par(x.w,x.r,porTempo(en.exId))}`).concat(
+          sets.map(x=>par(x.w,x.r,porTempo(en.exId)))).join("   ")}</p>` : ""}
     </div>`;
   }).join("");
 }
@@ -3529,7 +3559,7 @@ function vProgresso(){
   // uma passada só pelo histórico: quais exercícios têm ao menos uma série válida
   const comDados=new Set();
   S.sessions.forEach(se=>se.entries.forEach(en=>{
-    if(!comDados.has(en.exId) && en.sets.some(x=>x.done && valida(x) && (num(x.w)>0 || num(x.r)>0))) comDados.add(en.exId);
+    if(!comDados.has(en.exId) && en.sets.some(x=>x.done && valida(x) && ((!porTempo(en.exId) && num(x.w)>0) || num(x.r)>0))) comDados.add(en.exId);
   }));
   const ids=[...comDados].sort((a,b)=>exById(a).name.localeCompare(exById(b).name));
   if(!ids.length) return `<div class="empty">Sem dados ainda.<br>Registre alguns treinos para ver a evolução de carga.</div>`;
@@ -3538,7 +3568,7 @@ function vProgresso(){
   const maquinas = maquinasDoExercicio(progressEx).filter(m => historyFor(progressEx, m).length);
   if(progressMaq && !maquinas.some(m=>m.toLowerCase()===progressMaq.toLowerCase())) progressMaq="";
   const hist = historyFor(progressEx, progressMaq||undefined);
-  const comCarga = hist.some(p=>p.bw>0);
+  const comCarga = hist.some(p=>p.bw>0), tp = porTempo(progressEx);
   const val = p => comCarga ? p.be : p.br;
   const bw = Math.max(...hist.map(p=>p.bw));
   const be = Math.max(...hist.map(p=>p.be));
@@ -3560,17 +3590,17 @@ function vProgresso(){
       ${comCarga
         ? `<div class="stat"><b>${fmt(bw)} kg</b><span>maior carga</span></div>
            <div class="stat"><b>${Math.round(be)}</b><span>índice de força</span></div>`
-        : `<div class="stat"><b>${brm}</b><span>maior série (reps)</span></div>
-           <div class="stat"><b>${repsTot}</b><span>reps no total</span></div>`}
+        : `<div class="stat"><b>${tp?tempoTxt(brm):brm}</b><span>${tp?"maior tempo":"maior série (reps)"}</span></div>
+           <div class="stat"><b>${tp?tempoTxt(repsTot):repsTot}</b><span>${tp?"tempo total":"reps no total"}</span></div>`}
       <div class="stat"><b>${hist.length}</b><span>sessões</span></div>
     </div>
     <div class="card stack">
       <div class="between"><h3>${comCarga?"Índice de força por sessão":"Melhor série por sessão"}</h3>
-        <span class="muted tnum" style="font-size:13px">${delta>=0?"+":""}${comCarga?Math.round(delta):fmt(delta)+" reps"}</span></div>
+        <span class="muted tnum" style="font-size:13px">${delta>=0?"+":""}${comCarga?Math.round(delta):fmt(delta)+(tp?" s":" reps")}</span></div>
       ${chart(hist, val)}
       <p class="muted" style="font-size:12px;margin-top:6px">${comCarga
         ? "O índice combina carga e repetições numa escala só (carga × (1 + reps ÷ 30)), para comparar sessões diferentes. Sobe quando você melhora por qualquer via. Perde precisão acima de ~12 reps."
-        : "Exercício sem carga externa: a curva acompanha a melhor série em repetições."}</p>
+        : tp ? "A curva acompanha a série mais longa de cada sessão, em segundos." : "Exercício sem carga externa: a curva acompanha a melhor série em repetições."}</p>
     </div>
     <h2 class="stack">Sessão a sessão</h2>`;
   // lista mais recente primeiro, paginada: com um ano de treino passava de 200 cartões
@@ -3578,12 +3608,12 @@ function vProgresso(){
   recentes.slice(0, progLimite).forEach(p => {
     h += `<div class="card stack" style="padding:11px 14px"><div class="between">
       <span>${dateLabel(p.t)}</span>
-      <span class="tnum muted" style="font-size:14px">melhor série ${parKg(p.bset.w,p.bset.r)}${p.vol>0?" · "+ton(p.vol):""}</span></div></div>`;
+      <span class="tnum muted" style="font-size:14px">melhor série ${parKg(p.bset.w,p.bset.r,tp)}${p.vol>0?" · "+ton(p.vol):""}</span></div></div>`;
   });
   if(recentes.length > progLimite){
     h += `<div class="stack"><button class="btn wide" data-act="maisProg">Ver mais sessões (${pl(recentes.length-progLimite,"restante","restantes")})</button></div>`;
   }
-  h += `<div class="stack"><p class="muted" style="font-size:12.5px">${comCarga?"Volume total acumulado neste exercício: "+ton(vol)+".":"Total de repetições acumuladas: "+repsTot+"."}</p></div>`;
+  h += `<div class="stack"><p class="muted" style="font-size:12.5px">${comCarga?"Volume total acumulado neste exercício: "+ton(vol)+".":(tp?"Tempo total acumulado: "+tempoTxt(repsTot)+".":"Total de repetições acumuladas: "+repsTot+".")}</p></div>`;
   return h;
 }
 
@@ -3699,18 +3729,19 @@ function renderFloat(){
     if(!hist.length){
       corpo = `<div class="empty">Sem histórico ainda.<br>Depois do primeiro treino a curva aparece aqui.</div>`;
     } else {
-      const melhor = comCarga ? fmt(Math.max(...hist.map(p=>p.bw)))+" kg" : Math.max(...hist.map(p=>p.br))+" reps";
+      const tp = porTempo(progSheet);
+      const melhor = comCarga ? fmt(Math.max(...hist.map(p=>p.bw)))+" kg" : tp ? tempoTxt(Math.max(...hist.map(p=>p.br))) : Math.max(...hist.map(p=>p.br))+" reps";
       const delta = hist.length>1 ? val(hist[hist.length-1]) - val(hist[0]) : 0;
       // com carga, a curva é o índice de força (número sem unidade), não kg
       const deltaTxt = comCarga ? (delta>=0?"+":"−")+Math.round(Math.abs(delta))+" no índice"
-                                : (delta>=0?"+":"−")+fmt(Math.abs(delta))+" reps";
+                                : (delta>=0?"+":"−")+fmt(Math.abs(delta))+(tp?" s":" reps");
       corpo = `<div class="between"><span class="muted" style="font-size:13px">Melhor: <strong>${melhor}</strong></span>
           <span class="muted tnum" style="font-size:13px">${deltaTxt} desde a 1ª sessão</span></div>
         ${chart(hist, val)}
         <div style="margin-top:10px">${hist.slice().reverse().slice(0,6).map(pt=>`
           <div class="between" style="padding:6px 0;border-bottom:1px solid var(--line)">
             <span>${dateLabel(pt.t)}</span>
-            <span class="tnum muted" style="font-size:13.5px">${parKg(pt.bset.w,pt.bset.r)}${pt.vol>0?" · "+ton(pt.vol):""}</span>
+            <span class="tnum muted" style="font-size:13.5px">${parKg(pt.bset.w,pt.bset.r,porTempo(progSheet))}${pt.vol>0?" · "+ton(pt.vol):""}</span>
           </div>`).join("")}</div>`;
     }
     host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharProg"><div class="sheet" data-stop="1">
@@ -3861,10 +3892,10 @@ function renderFloat(){
           : "Primeira vez neste dia — comparando com “"+esc(ondeFoi)+"”"}</p>
         <div class="row" style="margin-top:14px;align-items:flex-start;flex-wrap:wrap;row-gap:14px">
           ${linha("séries", agora.series, antes&&antes.series)}
-          ${linha("reps", agora.reps, antes&&antes.reps)}
+          ${porTempo(en.exId) ? linha("tempo total", agora.reps, antes&&antes.reps, " s")+linha("maior tempo", agora.maior, antes&&antes.maior, " s") : `${linha("reps", agora.reps, antes&&antes.reps)}
           ${linha("carga total", agora.volume, antes&&antes.volume, " kg", agora.volume<100)}
           ${linha("maior carga", agora.carga, antes&&antes.carga, " kg", true)}
-          ${linha("índice", agora.indice, antes&&antes.indice)}
+          ${linha("índice", agora.indice, antes&&antes.indice)}`}
         </div>
         <div class="row" style="gap:8px;margin-top:18px">
           <button class="btn" data-act="fecharResumo">Ficar aqui</button>
@@ -4388,6 +4419,11 @@ function finish(){
     const validas=en.sets.filter(valida);
     if(!validas.length) return;
     const before=bestFor(en.exId,null,en.maquina);
+    if(porTempo(en.exId)){
+      const maior=Math.max(...validas.map(s=>s.r));
+      if(before.seg>0 && maior>before.seg) prs.push(exById(en.exId).name+" "+tempoTxt(maior));
+      return;
+    }
     let bw=0,be=0;
     validas.forEach(s=>{ if(s.w>bw)bw=s.w; const e=e1rm(s.w,s.r); if(e>be)be=e; });
     if(bw>before.w+0.001) prs.push(exById(en.exId).name+" "+fmt(bw)+" kg");
@@ -4788,12 +4824,16 @@ document.addEventListener("click", ev => {
       let alvo=focoIdx;
       if(en.skipped && modo()==="foco" && i===focoIdx){ const p=proximoPendente(i); if(p!==null) alvo=p; }
       exMenu=null; focoIdx=alvo; save(); render(); break; }
+    case "cron": { const st=S.active.entries[i].sets[j];
+      if(cron && cron.st===st) cronParar(); else cronIniciar(st);
+      save(); render(); break; }
     case "check": { const st=S.active.entries[i].sets[j];
+      if(cron && cron.st===st) cronParar();           // marcar com o cronômetro rodando: para e usa o tempo
       if(!st.done && st.sug){                       // campo em branco assume a sugestão
         if(st.w==="") st.w=st.sug.w;
         if(st.r==="") st.r=st.sug.r;
       }
-      if(!st.done && (num(st.w)===0 && num(st.r)===0)){ toast("Preencha carga e repetições."); break; }
+      if(!st.done && (num(st.w)===0 && num(st.r)===0)){ toast(porTempo(S.active.entries[i].exId)?"Preencha o tempo.":"Preencha carga e repetições."); break; }
       st.done=!st.done; ultimoMexido=i; dobrado.delete(i);
       if(st.done) st.ts=Date.now(); else delete st.ts;   // hora da marcação: usada p/ o fim do treino esquecido aberto
       const en=S.active.entries[i];

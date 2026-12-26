@@ -60,6 +60,8 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 - **O Rubem usa sempre o app da casca (decisão de 23/12/2026):** pensar e testar as funções para ela, não para o Chrome/PWA. O que a página não conseguir sozinha no WebView é ajuste na casca.
 - **Casca:** está em `casca/` (outra sessão cuida); mexer ali gera APK novo pelo Actions. Pendências da casca em `PENDENTE_CASCA.md`.
 
+- **Exercícios por tempo (26/12/2026, aprovado pelo Rubem):** grupo Core (`porTempo`); `sets[].r` guarda segundos, sem carga; botão de cronômetro na série (não marca o ✓); recorde e progresso pelo maior tempo. O relógio ainda mostra como repetições.
+
 ## Testes
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
@@ -81,7 +83,6 @@ Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
 ## Ideias em aberto
 
-- Cronômetro em segundos para prancha/isometria (hoje só reps).
 - Backup em formato de tabela para colar no Notion.
 - Exercícios pulados poderiam aparecer marcados no histórico.
 
