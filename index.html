@@ -601,7 +601,7 @@ function gerarPlano(cfg){
       const escolhido = lista.find(n => !usados.includes(n));
       if(!escolhido) continue;
       usados.push(escolhido);
-      items.push({exId: slug(escolhido), sets: obj.sets, reps: obj.reps, rest: obj.rest});
+      items.push({exId: slug(escolhido), sets: obj.sets, reps: porTempo(slug(escolhido)) ? "" : obj.reps, rest: obj.rest});
     }
     return {nome, items};
   });
@@ -667,6 +667,11 @@ function aguaAdd(ml, t){
   const total=S.agua.filter(r=>r.t>=diaIni(dietaOff) && r.t<diaIni(dietaOff+1)).reduce((a,r)=>a+r.ml,0);
   toast("+"+fmtMl(ml)+" · total "+fmtMl(total));
 }
+let detAberto = {};   // o que a pessoa abriu ou fechou à mão: somar água redesenha a aba e recolhia tudo
+document.addEventListener("click", ev => {
+  const sm=ev.target.closest && ev.target.closest("summary"), d=sm && sm.closest("[data-det]");
+  if(d) detAberto[d.dataset.det]=!d.open;
+});
 function vDieta(){
   const cfg=dietaCfg(), ini=diaIni(dietaOff), fim=diaIni(dietaOff+1);
   const aguaDia=S.agua.filter(r=>r.t>=ini && r.t<fim).sort((a,b)=>a.t-b.t);
@@ -700,7 +705,7 @@ function vDieta(){
       <div style="height:8px;border-radius:999px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.min(100,Math.round(v*100/cfg.metaAgua))}%;background:var(${v>=cfg.metaAgua?"--green":"--blue"})"></div></div>
       <span class="tnum" style="text-align:right">${fmtMl(v)}</span></div>`;
   }
-  h+=`<details class="card stack"><summary style="cursor:pointer"><strong>Água nos últimos 7 dias</strong></summary>${dias}</details>`;
+  h+=`<details class="card stack" data-det="agua" ${detAberto.agua?"open":""}><summary style="cursor:pointer"><strong>Água nos últimos 7 dias</strong></summary>${dias}</details>`;
   h+=cartaoPlano();
   h+=`<div class="card stack"><div class="between"><h3>Refeições</h3><button class="btn primary sm" data-act="novaRef">+ Refeição</button></div>
     ${linhaLivres(cfg)}
@@ -745,7 +750,7 @@ function cartaoPlano(){
   const cab=`<div class="between"><h3>Minha dieta</h3><button class="btn ghost sm" data-act="abrirPlano">${refs.length?"Editar":"Colar dieta"}</button></div>`;
   if(!refs.length) return `<div class="card stack">${cab}<p class="muted" style="font-size:13.5px;margin-top:6px">Cole aqui o plano do nutricionista para consultar no dia.</p></div>`;
   const vez=dietaOff===0 ? refeicaoDaVez(refs) : -1;
-  return `<div class="card stack">${cab}${refs.map((r,i)=>`<details class="plano-ref" ${i===vez?"open":""} style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
+  return `<div class="card stack">${cab}${refs.map((r,i)=>`<details class="plano-ref" data-det="p${i}" ${(detAberto["p"+i]??(i===vez))?"open":""} style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
       <summary style="cursor:pointer;min-height:28px"><strong>${esc(r.nome)}</strong>${r.hora?` <span class="muted tnum">· ${r.hora}</span>`:""}</summary>
       ${r.itens.map(op=>`<div style="margin-top:8px;font-size:14px">${esc(op[0])}${op.length>1?`<span class="muted" style="display:block;font-size:12.5px">ou ${esc(op.slice(1).join(" · ou "))}</span>`:""}</div>`).join("")}
     </details>`).join("")}</div>`;
@@ -827,7 +832,7 @@ async function iaEstimar(file){
   lerFormRef(); f.aviso=aviso;
   if(r){
     if(!String(f.nome||"").trim()) f.nome=r.nome;
-    Object.assign(f,{kcal:r.kcal,p:r.p,c:r.c,g:r.g}); f.itens=r.itens;
+    ["kcal","p","c","g"].forEach(k => { if(r[k]!=="") f[k]=r[k]; }); f.itens=r.itens;   // o que a estimativa não trouxe não apaga o digitado
     [["rNome","nome"],["r_kcal","kcal"],["r_p","p"],["r_c","c"],["r_g","g"]].forEach(([id,k])=>{ const e=document.getElementById(id); if(e) e.value=String(f[k]??""); });
   }
   renderFloat();
@@ -835,14 +840,16 @@ async function iaEstimar(file){
 document.addEventListener("change", ev => {
   if(ev.target && ev.target.id==="rFoto"){ const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(file) iaEstimar(file); }
 });
-document.addEventListener("change", ev => {
-  const el=ev.target, id=el && el.getAttribute && el.getAttribute("data-gml"); if(!id) return;
-  const g=dietaCfg().garrafas.find(x=>x.id===id); if(!g) return;
+/* ml da garrafa: grava ao sair do campo. focusout além de change, porque um redesenho no meio da digitação
+   (fim do descanso) recria o campo já com o rascunho, e aí o navegador não dispara change. */
+["change","focusout"].forEach(tipo => document.addEventListener(tipo, ev => {
+  const el=ev.target, id=el && el.getAttribute && el.getAttribute("data-gml"); if(!id || !el.isConnected) return;
+  const g=dietaCfg().garrafas.find(x=>x.id===id); if(!g || String(g.ml)===el.value.trim()) return;
   const ml=Math.round(num(el.value));
   if(!(ml>=1 && ml<=5000)){ el.value=g.ml; toast("Volume entre 1 e 5000 ml."); return; }
   gravarDietaCfg(c => { c.garrafas=c.garrafas.map(x=>x.id===id ? {id:x.id, nome:x.nome, ml} : x); });
-  el.value=ml; render();
-});
+  el.value=ml;   // sem redesenhar: o redesenho aqui engolia o toque seguinte; a aba se atualiza ao fechar a folha
+}));
 function blocoFoto(f){
   if(!iaCfg().chave) return `<div style="margin-bottom:12px"><p class="muted" style="font-size:12.5px">Para estimar pela foto, cole a sua chave da API Gemini (criada em aistudio.google.com). Ela fica só neste aparelho.</p>
     <div class="row" style="gap:8px;margin-top:6px"><input class="field grow" id="iaChave" type="password" autocomplete="off" placeholder="Chave da API" aria-label="Chave da API Gemini">
@@ -1500,6 +1507,7 @@ function migrar(){
       it.rest = Math.min(600, Math.max(0, Number.isFinite(rest) ? rest : 90));
       if(typeof it.reps!=="string") it.reps = String(it.reps||"");
       it.reps = it.reps.slice(0,12);
+      if((it.reps==="8-12" || it.reps==="3-6") && porTempo(it.exId)) it.reps="";   // faixa de repetições dos modelos: não é tempo
       if(it.obs!==undefined && (typeof it.obs!=="string" || !it.obs)) delete it.obs;
       else if(it.obs) it.obs = it.obs.slice(0,200);
     });
@@ -1527,9 +1535,11 @@ const valida = st => tipoSerie(st)==="T";
 const proxTipo = st => ({T:"A", A:"P", P:"T"})[tipoSerie(st)];
 
 /* Isométricos (grupo Core: pranchas e hollow hold) são registrados por tempo: `r` guarda segundos e a carga não entra. */
-const porTempo = exId => exById(exId).muscle==="Core";
+// Exercício criado pela pessoa no grupo Core só entra se o nome for de isométrico: um abdominal criado em "Core" segue em repetições.
+const porTempo = exId => { const ex=exById(exId); return ex.muscle==="Core" && (!String(exId).startsWith("c_") || /prancha|plank|hollow|isom[eé]tr/i.test(ex.name)); };
+const repsPadrao = exId => porTempo(exId) ? "" : "8-12";
 const tempoTxt = seg => seg<60 ? Math.round(seg)+" s" : mmss(seg);
-const alvoTempo = reps => parseInt(reps,10)>=15 ? String(reps) : "";   // "8-12" de modelo antigo não é tempo
+const alvoTempo = reps => { const v=String(reps||"").trim(); return /\d$/.test(v) ? v+" s" : v; };
 const par = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+fmt(num(w)) : num(r)+" reps";
 const parKg = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+fmt(num(w))+" kg" : num(r)+" reps";
 const e1rm = (w,r) => w>0 && r>0 ? w*(1+r/30) : 0;
@@ -2651,16 +2661,23 @@ function guardarRascunhos(){
   if(formCardio) lerFormCardio();
   if(formMed) lerFormMedida();
   if(formRef) lerFormRef();
-  if(cfgDieta) lerCfgDieta();
+  if(cfgDieta){ lerCfgDieta(); const e=document.activeElement, g=e && e.dataset && e.dataset.gml; cfgDieta.gmlRasc = g ? {id:g, v:e.value} : null; }
   if(formPlano){ const e=document.getElementById("planoTxt"); if(e) formPlano.texto=e.value; }
   if(sheetText && sheetText.mode!=="copy"){ const ta=$("#bkTa"); if(ta) sheetText.text=ta.value; }
   if(exEdit){ const n=$("#exNome"); if(n) exNomeRascunho=n.value; }
   if(progGer){ const n=$("#progNome"); if(n) progNomeRascunho=n.value; }
 }
+/* Redesenhar refaz as folhas do zero e a rolagem voltava ao topo a cada toque. Lê ou devolve, por título da folha. */
+function rolagemFolhas(host, antes){
+  const r={};
+  host.querySelectorAll(".sheet").forEach(f => { const b=f.querySelector(".body"), k=(f.querySelector("h2")||{}).textContent; if(!b || !k) return;
+    if(antes){ if(antes[k]) b.scrollTop=antes[k]; } else r[k]=b.scrollTop; });
+  return r;
+}
 function lembrarFoco(){
   const el=document.activeElement, host=$("#float");
   if(!el || !host || !host.contains(el) || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return null;
-  const sel = ["id","medv","note","maquina"].map(k => k==="id" ? (el.id?`#${el.id}`:"") : (el.dataset[k]!==undefined?`[data-${k}="${el.dataset[k]}"]`:"")).find(Boolean);
+  const sel = ["id","medv","gml","note","maquina"].map(k => k==="id" ? (el.id?`#${el.id}`:"") : (el.dataset[k]!==undefined?`[data-${k}="${el.dataset[k]}"]`:"")).find(Boolean);
   let pos=null; try{ pos=el.selectionStart; }catch(e){}
   return sel ? {sel, pos} : null;
 }
@@ -2801,7 +2818,7 @@ function vTreinar(){
         ${aberta ? `<div class="sep"></div>` + (r.items.length
           ? r.items.map(it=>`<div class="between" style="padding:${comV?"2px":"4px"} 0;gap:8px">
               <span class="ellip grow">${esc(exById(it.exId).name)}</span>
-              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${porTempo(it.exId)?(alvoTempo(it.reps)?esc(it.reps)+" s":"tempo"):esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}${botaoAnalisarCurto(it.exId,exById(it.exId).name)}</div>`).join("")
+              <span class="muted tnum" style="font-size:13px;white-space:nowrap">${it.sets}×${porTempo(it.exId)?esc(alvoTempo(it.reps)||"tempo"):esc(it.reps||"—")}</span>${botaoVideoCurto(it.exId,exById(it.exId).name,comV)}${botaoAnalisarCurto(it.exId,exById(it.exId).name)}</div>`).join("")
           : `<p class="muted" style="font-size:13px">Dia sem exercícios ainda.</p>`) +
           `<div class="row" style="margin-top:10px;gap:6px">
             <button class="btn sm" data-act="moverRotina" data-id="${r.id}" data-d="-1" ${idx===0?"disabled":""} aria-label="Antes na sequência">↑</button>
@@ -2914,8 +2931,8 @@ function cardExercicio(en, ei, foco, cabecalho){
         title="Série ${TIPOS_SERIE[tipoSerie(st)].nome} — toque para mudar"
         aria-label="${ehValida?"Série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}. Toque para mudar o tipo"
         style="border:0;background:none;font:inherit;cursor:pointer;${ehValida?"":"color:"+TIPOS_SERIE[tipoSerie(st)].cor+";font-weight:650"}">${rotulo}</button>
-      <input class="num" inputmode="numeric" data-k="${ei}-${si}-r" data-e="${ei}" data-s="${si}" data-f="r" value="${st.r!==""?esc(st.r):""}" placeholder="${st.sug?esc(st.sug.r):(ehValida?(tp?esc(alvoTempo(en.reps))||"0":en.reps?esc(en.reps):"0"):"—")}" aria-label="${tp?"Segundos":"Repetições"}, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}">
-      ${tp ? `<button class="btn sm tnum" data-act="cron" data-i="${ei}" data-j="${si}" data-cron="${ei}-${si}" aria-label="${cron && cron.st===st?"Parar":"Iniciar"} cronômetro, série ${si+1}">${cron && cron.st===st?"■ "+tempoTxt(cronSeg()):"▶"}</button>`
+      <input class="num" inputmode="numeric" data-k="${ei}-${si}-r" data-e="${ei}" data-s="${si}" data-f="r" value="${st.r!==""?esc(st.r):""}" placeholder="${st.sug?esc(st.sug.r):(ehValida?(en.reps?esc(en.reps):"0"):"—")}" aria-label="${tp?"Segundos":"Repetições"}, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}">
+      ${tp ? `<button class="btn sm tnum" data-act="cron" data-i="${ei}" data-j="${si}" data-cron="${ei}-${si}" ${st.done?"disabled":""} aria-label="${cron && cron.st===st?"Parar":"Iniciar"} cronômetro, série ${si+1}">${cron && cron.st===st?"■ "+tempoTxt(cronSeg()):"▶"}</button>`
         : `<input class="num" inputmode="decimal" data-k="${ei}-${si}-w" data-e="${ei}" data-s="${si}" data-f="w" value="${st.w!==""?esc(st.w):""}" placeholder="${st.sug?esc(st.sug.w):(ehValida?"0":"—")}" aria-label="Carga em kg, ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome}${st.sug?", sugestão "+esc(st.sug.w):""}">`}
       ${comHist?`<span class="hist">${p?par(p.w,p.r,tp):"—"}</span>`:""}
       <button class="chk ${st.done?"on":""}" data-act="check" data-i="${ei}" data-j="${si}" aria-pressed="${st.done?"true":"false"}" aria-label="Marcar como feita: ${ehValida?"série "+nValida:TIPOS_SERIE[tipoSerie(st)].nome} de ${esc(ex.name)}">✓</button>
@@ -2926,17 +2943,18 @@ function cardExercicio(en, ei, foco, cabecalho){
 
 /* Cronômetro das séries por tempo: um por vez; guarda a própria série (sobrevive a redesenho). Não marca o ✓. */
 let cron = null, cronTimer = 0;
-const cronSeg = () => cron ? Math.max(0, Math.round((Date.now()-cron.ini)/1000)) : 0;
+const cronSeg = () => cron ? Math.min(3600, Math.max(0, Math.round((Date.now()-cron.ini)/1000))) : 0;   // esquecido ligado: para em 1 h
 function cronSerieViva(){ return !!(cron && S.active && S.active.entries.some(en=>en.sets.includes(cron.st))); }
 function cronParar(){
   if(!cron) return;
-  if(cronSerieViva() && cronSeg()>0) cron.st.r=String(cronSeg());
-  cron=null; clearInterval(cronTimer);
+  if(cronSerieViva() && !cron.st.done && cronSeg()>0) cron.st.r=String(cronSeg());
+  cronLargar();
 }
+function cronLargar(){ cron=null; clearInterval(cronTimer); }   // para sem gravar
 function cronIniciar(st){
   cronParar(); cron={st, ini:Date.now()};
   cronTimer=setInterval(() => {
-    if(!cronSerieViva()){ cron=null; clearInterval(cronTimer); return; }
+    if(!cronSerieViva() || cron.st.done){ cronLargar(); return; }   // série removida, ou já marcada pelo relógio
     for(let i=0;i<S.active.entries.length;i++){
       const j=S.active.entries[i].sets.indexOf(cron.st); if(j<0) continue;
       const b=document.querySelector('[data-cron="'+i+'-'+j+'"]'); if(b) b.textContent="■ "+tempoTxt(cronSeg());
@@ -3123,7 +3141,7 @@ function vEdit(){
         </div></div>
       <div class="row" style="margin-top:10px;gap:8px">
         <label class="muted grow" style="font-size:12.5px">séries<input class="field" style="margin-top:4px" type="number" min="1" max="20" data-item="${i}" data-f="sets" value="${it.sets}"></label>
-        <label class="muted grow" style="font-size:12.5px">${porTempo(it.exId)?"tempo alvo (s)":"reps alvo"}<input class="field" style="margin-top:4px" maxlength="12" data-item="${i}" data-f="reps" value="${porTempo(it.exId)?esc(alvoTempo(it.reps)||(parseInt(it.reps,10)<15?"":it.reps)):esc(it.reps)}"></label>
+        <label class="muted grow" style="font-size:12.5px">${porTempo(it.exId)?"tempo alvo (s)":"reps alvo"}<input class="field" style="margin-top:4px" maxlength="12" data-item="${i}" data-f="reps" placeholder="${porTempo(it.exId)?"ex.: 30":""}" value="${esc(it.reps)}"></label>
         <label class="muted grow" style="font-size:12.5px">descanso (s)<input class="field" style="margin-top:4px" type="number" min="0" max="600" step="15" data-item="${i}" data-f="rest" value="${it.rest}"></label>
       </div>
       <label class="muted" style="display:block;font-size:12.5px;margin-top:8px">observação<input class="field" style="margin-top:4px;font-size:14px" maxlength="200" data-item="${i}" data-f="obs" value="${esc(it.obs||"")}" placeholder="Ex.: banco no 3, pegada fechada"></label></div>`;
@@ -3696,7 +3714,7 @@ function renderPicker(){
 function renderFloat(){
   guardarRascunhos();
   const foco = lembrarFoco();
-  const host=$("#float"); host.innerHTML="";
+  const host=$("#float"), rolagens=rolagemFolhas(host); host.innerHTML="";
   const barras = (S.active && !(naSessao && view==="treinar") ? 1 : 0) + (restEnd ? 1 : 0);
   document.body.classList.toggle("com-barra", barras===1);
   document.body.classList.toggle("com-duas-barras", barras===2);
@@ -4106,7 +4124,7 @@ function renderFloat(){
         <p class="muted" style="font-size:12.5px;margin-top:2px">Cada um vira um botão de um toque na aba Dieta. Mude os ml direto no campo. O widget pequeno mostra os dois primeiros: use ↑ para escolher.</p>
         <div style="margin-top:8px">${c.garrafas.map((g,i)=>`<div class="row" style="gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)">
           <span class="grow" style="min-width:0">${esc(g.nome)}</span>
-          <input class="field tnum" style="width:76px" data-gml="${g.id}" inputmode="numeric" value="${g.ml}" aria-label="ml de ${esc(g.nome)}"><span class="muted" style="font-size:12.5px">ml</span>
+          <input class="field tnum" style="width:76px" data-gml="${g.id}" inputmode="numeric" value="${f.gmlRasc && f.gmlRasc.id===g.id ? esc(f.gmlRasc.v) : g.ml}" aria-label="ml de ${esc(g.nome)}"><span class="muted" style="font-size:12.5px">ml</span>
           <button class="btn ghost sm" data-act="subirGarrafa" data-id="${g.id}" aria-label="Subir ${esc(g.nome)}" ${i?"":"disabled"}>↑</button>
           <button class="btn ghost sm" data-act="rmGarrafa" data-id="${g.id}" aria-label="Remover ${esc(g.nome)}">✕</button></div>`).join("")||`<p class="muted" style="font-size:13px">Nenhuma. Adicione abaixo ou restaure o padrão.</p>`}</div>
         <div class="row" style="gap:8px;margin-top:10px">
@@ -4147,6 +4165,7 @@ function renderFloat(){
   }
   desenharToast();
   if(!dialogo && !(sheetText && sheetText.mode==="copy")) restaurarFoco(foco);
+  if(!picker) rolagemFolhas(host, rolagens);   // na busca, texto novo começa do topo
 }
 
 /* O cabeçalho é fixo, então alinhar o topo do elemento com o topo da janela
@@ -4235,6 +4254,8 @@ function ultimaMaquina(exId, rotId){
    exercício antigo e não valem para o novo. Séries já marcadas ficam como estão. */
 function trocarExercicio(i, novoId){
   const en=S.active.entries[i]; if(!en) return;
+  if(cron && en.sets.includes(cron.st)) cronLargar();
+  if(porTempo(en.exId)!==porTempo(novoId)) en.sets.forEach(st => { if(!st.done){ st.w=""; st.r=""; } });   // segundos não viram repetições
   en.exId=novoId; delete en.obs;   // a observação era do outro exercício
   en.maquina = S.active.routineId ? ultimaMaquina(novoId, S.active.routineId) : "";
   recalcularSugestoes(en, S.active.routineId);
@@ -4450,7 +4471,7 @@ function splitsAtuais(){
 
 function applyTemplate(k){
   templatesParaSexo(enfaseModelo)[k].forEach(([name,exs]) => {
-    S.routines.push({id:uid(), programa:progAtivo().id, name, items: exs.map(n => ({exId:slug(n), sets:3, reps:"8-12", rest:90}))});
+    S.routines.push({id:uid(), programa:progAtivo().id, name, items: exs.map(n => ({exId:slug(n), sets:3, reps:repsPadrao(slug(n)), rest:90}))});
   });
   view="treinar"; save(); render(); toast("Modelo adicionado. Ajuste os exercícios como quiser.");
 }
@@ -4494,7 +4515,7 @@ document.addEventListener("click", ev => {
 
   // ações que só fazem sentido com treino em andamento
   if(!S.active && ["check","addSet","delSet","tipoSerie","setRest","rmEx","moverEx","swapEx",
-                   "foco","irPara","dobrar","exMenu","pickWorkout","cancelWorkout","finish","pularEx"].includes(a)){
+                   "cron","foco","irPara","dobrar","exMenu","pickWorkout","cancelWorkout","finish","pularEx"].includes(a)){
     render(); return;
   }
   switch(a){
@@ -4518,7 +4539,7 @@ document.addEventListener("click", ev => {
     case "ytPremiumVideo": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); desenharVideo(); break;
     case "ytPremium": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); render(); break;
     case "semResumo": S.meta=Object.assign({},S.meta||{},{semResumo:t.dataset.v==="1"}); save(); render(); break;
-    case "dietaDia": dietaOff=Math.min(0, dietaOff+(+t.dataset.v||0)); render(); break;
+    case "dietaDia": detAberto={agua:detAberto.agua}; dietaOff=Math.min(0, dietaOff+(+t.dataset.v||0)); render(); break;
     case "aguaAdd": { const ml=+t.dataset.ml; if(ml>=1) aguaAdd(ml, dietaOff===0?Date.now():diaIni(dietaOff)+12*36e5); break; }
     case "aguaOutro": { const e=document.getElementById("aguaOutro"), v=Math.round(num(e?e.value:""));
       if(!(v>=1 && v<=5000)){ toast("Digite um valor entre 1 e 5000 ml."); break; }
@@ -4567,6 +4588,7 @@ document.addEventListener("click", ev => {
     case "salvarPlano": { const e=document.getElementById("planoTxt"); if(!e||!formPlano) break;
       const v=e.value.replace(/\r/g,"").trim().slice(0,PLANO_MAX);
       if(v) S.meta.plano=v; else delete S.meta.plano;
+      detAberto={agua:detAberto.agua};
       formPlano=null; save(); render(); renderFloat(); toast(v?"Dieta salva.":"Dieta apagada."); break; }
     case "abrirCfgDieta": { const c=dietaCfg(); cfgDieta={metaAgua:c.metaAgua, metaKcal:c.metaKcal||"", limiteLivres:c.limiteLivres, gnome:"", gml:""}; renderFloat(); break; }
     case "fecharCfgDieta": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
@@ -4682,7 +4704,7 @@ document.addEventListener("click", ev => {
       const rt=S.routines.find(x=>x.id===editingId); if(!rt) break;
       const nomeAtual = (rt.name==="Novo dia" || rt.name==="Novo treino") ? sp.nome : rt.name;
       rt.name = nomeAtual;
-      rt.items = sp.lista.map(n => ({exId:slug(n), sets:3, reps:"8-12", rest:90}));
+      rt.items = sp.lista.map(n => ({exId:slug(n), sets:3, reps:repsPadrao(slug(n)), rest:90}));
       save(); render(); toast("Modelo aplicado. Ajuste como quiser."); break; }
     case "progEsc": if(S.programas.some(p=>p.id===id)){ S.progAtivo=id; rotinaAberta=null; histLimite=15; save(); render(); } break;
     case "histEsc": if(S.programas.some(p=>p.id===id)){ histProg=id; histLimite=15; openId=null; render(); } break;
@@ -4788,7 +4810,7 @@ document.addEventListener("click", ev => {
         picker=null; render(); toast("O dia que você editava não existe mais."); break;
       }
       if(picker.mode==="swap"){ trocarExercicio(picker.i, id); }
-      else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:id,sets:3,reps:"8-12",rest:90}); }
+      else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:id,sets:3,reps:repsPadrao(id),rest:90}); }
       else { S.active.entries.push({exId:id, rest:90, reps:"", note:"", maquina:"", sets:novasSeries(id)}); focoIdx=S.active.entries.length-1; }
       picker=null; save(); render(); break;
     case "newEx": { const nome=(picker.q||"").trim(); if(!nome) break;
@@ -4804,7 +4826,7 @@ document.addEventListener("click", ev => {
       const ex={id:"c_"+slug(picker.novo)+"_"+uid(), name:picker.novo, muscle:t.dataset.m};
       S.custom.push(ex);
       if(picker.mode==="swap"){ trocarExercicio(picker.i, ex.id); }
-      else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:ex.id,sets:3,reps:"8-12",rest:90}); }
+      else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:ex.id,sets:3,reps:repsPadrao(ex.id),rest:90}); }
       else { S.active.entries.push({exId:ex.id, rest:90, reps:"", note:"", maquina:"", sets:novasSeries(ex.id)}); focoIdx=S.active.entries.length-1; }
       picker=null; save(); render(); toast("Exercício criado em "+t.dataset.m+"."); break; }
     case "start": { const r=S.routines.find(x=>x.id===id); if(S.active){ toast("Conclua ou descarte o treino atual."); view="treinar"; render(); break;} newSession(r); break; }
@@ -4825,15 +4847,18 @@ document.addEventListener("click", ev => {
       if(en.skipped && modo()==="foco" && i===focoIdx){ const p=proximoPendente(i); if(p!==null) alvo=p; }
       exMenu=null; focoIdx=alvo; save(); render(); break; }
     case "cron": { const st=S.active.entries[i].sets[j];
+      if(st.done) break;
       if(cron && cron.st===st) cronParar(); else cronIniciar(st);
-      save(); render(); break; }
+      ultimoMexido=i; save(); render(); break; }
     case "check": { const st=S.active.entries[i].sets[j];
       if(cron && cron.st===st) cronParar();           // marcar com o cronômetro rodando: para e usa o tempo
+      const tp=porTempo(S.active.entries[i].exId);
+      if(!st.done && tp) st.w="0";
       if(!st.done && st.sug){                       // campo em branco assume a sugestão
         if(st.w==="") st.w=st.sug.w;
         if(st.r==="") st.r=st.sug.r;
       }
-      if(!st.done && (num(st.w)===0 && num(st.r)===0)){ toast(porTempo(S.active.entries[i].exId)?"Preencha o tempo.":"Preencha carga e repetições."); break; }
+      if(!st.done && (num(st.w)===0 && num(st.r)===0)){ toast(tp?"Preencha o tempo.":"Preencha carga e repetições."); break; }
       st.done=!st.done; ultimoMexido=i; dobrado.delete(i);
       if(st.done) st.ts=Date.now(); else delete st.ts;   // hora da marcação: usada p/ o fim do treino esquecido aberto
       const en=S.active.entries[i];
@@ -5201,7 +5226,7 @@ function ponteLista(){
     return { id: en.exId, nome: exById(en.exId).name, descansoSeg: en.rest||0,
       feitas: en.sets.filter(s=>s.done && valida(s)).length,
       total: en.sets.filter(valida).length,
-      sugCarga: sugReps>0 ? num(sg.w) : 0, sugReps: sugReps>0 ? sugReps : 0 };
+      sugCarga: sugReps>0 && !porTempo(en.exId) ? num(sg.w) : 0, sugReps: sugReps>0 ? sugReps : 0 };
   }) : [];
   const msg = {t:"exercicios", ativo: !!a && lista.length>0, treino: a ? String(a.name||"") : "", lista};
   const txt = JSON.stringify(msg);
@@ -5221,7 +5246,7 @@ function ponteAplicar(it){
     if(en.sets.length>=20) return "fila";
     st = {w:"",r:"",done:false,sug:null}; en.sets.push(st); ajustarPlanoSeries(en, 1);
   }
-  st.w = fmt(num(it.cargaKg)); st.r = String(Math.round(num(it.reps)));
+  st.w = porTempo(en.exId) ? "0" : fmt(num(it.cargaKg)); st.r = String(Math.round(num(it.reps)));
   st.done = true; st.ts = it.timestamp; st.sug = null;
   ultimoMexido = i; dobrado.delete(i); en.skipped = false;
   if(mostrarResumo() && en.sets.every(x=>x.done)) resumoEx = i;
@@ -5298,12 +5323,14 @@ function ponteAbrirLivre(){
 function ponteReceberGarrafas(itens){
   if(!Array.isArray(itens)) return;
   const l=dietaCfg().garrafas.slice(); let mudou=false;
+  ponteAguaUltima="";   // sempre responde com aguaHoje: é assim que a casca sabe que a troca chegou
   itens.forEach(it => {
     const i=it && it.i, ml=Math.round(+(it && it.ml));
     if(!Number.isInteger(i) || !l[i] || !(ml>=1 && ml<=5000) || l[i].ml===ml) return;
     l[i]={id:l[i].id, nome:l[i].nome, ml}; mudou=true;
   });
-  if(mudou){ gravarDietaCfg(c => { c.garrafas=l; }); render(); renderFloat(); }
+  if(mudou){ gravarDietaCfg(c => { c.garrafas=l; }); render(); }
+  ponteAgua();
 }
 function ponteReceberAgua(itens){
   if(!Array.isArray(itens) || !itens.length) return;

@@ -60,13 +60,15 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 - **O Rubem usa sempre o app da casca (decisão de 23/12/2026):** pensar e testar as funções para ela, não para o Chrome/PWA. O que a página não conseguir sozinha no WebView é ajuste na casca.
 - **Casca:** está em `casca/` (outra sessão cuida); mexer ali gera APK novo pelo Actions. Pendências da casca em `PENDENTE_CASCA.md`.
 
-- **Exercícios por tempo (26/12/2026, aprovado pelo Rubem):** grupo Core (`porTempo`); `sets[].r` guarda segundos, sem carga; botão de cronômetro na série (não marca o ✓); recorde e progresso pelo maior tempo. O relógio ainda mostra como repetições.
+- **Exercícios por tempo (26/12/2026, aprovado pelo Rubem):** grupo Core (`porTempo`); `sets[].r` guarda segundos, sem carga; botão de cronômetro na série (não marca o ✓); recorde e progresso pelo maior tempo. O relógio ainda mostra como repetições. Exercício criado pelo Rubem no grupo Core só entra se o nome tiver prancha/plank/hollow/isométrico. Cronômetro para sozinho em 1 h, some se a série for marcada pelo relógio ou o exercício trocado. "8-12"/"3-6" de modelo é limpo em `migrar()`.
+- **Redesenho das folhas:** `renderFloat()` devolve a rolagem (`rolagemFolhas`); nunca redesenhar dentro de `change`/`focusout` de um campo (engole o toque seguinte). `detAberto` guarda o que foi aberto na aba Dieta.
+- **Testes por dentro:** `w.__i("expressão")` no harness lê e chama o que está dentro do app.
 
 ## Testes
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 47 arquivos `test_*.js` (796 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 51 arquivos `test_*.js` (850 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 
