@@ -1456,7 +1456,7 @@ function migrar(){
       if(!st.tipo){ st.tipo = st.warm ? "A" : "T"; delete st.warm; }
       if(typeof st.sug === "object" && st.sug !== null) return;   // já é o formato novo
       const tinha = st.sug === true && !st.done && (st.w!=="" || st.r!=="");
-      st.sug = tinha ? {w: fmt(num(st.w)), r: String(num(st.r))} : null;
+      st.sug = tinha ? {w: pesoTxt(num(st.w)), r: String(num(st.r))} : null;
       if(tinha){ st.w=""; st.r=""; }                              // vira sugestão, não valor
     });
   };
@@ -1525,6 +1525,7 @@ function migrar(){
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = v => { const n = parseFloat(String(v).replace(",",".")); return isFinite(n) ? n : 0; };
 const fmt = n => (Math.round(n*10)/10).toString().replace(".",",");
+const pesoTxt = n => (Math.round(n*100)/100).toString().replace(".",",");   // carga de uma série: 31,25 não pode virar 31,3
 // "1 exercício", "2 exercícios": contador com singular certo
 const pl = (n, sing, plur) => n+" "+(n===1?sing:plur);
 const chev = aberto => `<span class="chev${aberto?" up":""}" aria-hidden="true"></span>`;
@@ -1544,8 +1545,8 @@ const porTempo = exId => { const ex=exById(exId); return ex.muscle==="Core" && (
 const repsPadrao = exId => porTempo(exId) ? "" : "8-12";
 const tempoTxt = seg => seg<60 ? Math.round(seg)+" s" : mmss(seg);
 const alvoTempo = reps => { const v=String(reps||"").trim(); return /\d$/.test(v) ? v+" s" : v; };
-const par = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+fmt(num(w)) : num(r)+" reps";
-const parKg = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+fmt(num(w))+" kg" : num(r)+" reps";
+const par = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+pesoTxt(num(w)) : num(r)+" reps";
+const parKg = (w,r,tp) => tp ? tempoTxt(num(r)) : num(w)>0 ? num(r)+"×"+pesoTxt(num(w))+" kg" : num(r)+" reps";
 const e1rm = (w,r) => w>0 && r>0 ? w*(1+r/30) : 0;
 function ton(kg){ return kg >= 1000 ? fmt(kg/1000)+" t" : Math.round(kg)+" kg"; }
 function mmss(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
@@ -1598,24 +1599,17 @@ function bestFor(exId, exceptId, maquina){
   });
   return {w,e,seg};
 }
-/* Última execução do exercício. Procura primeiro dentro do MESMO treino:
-   o mesmo exercício no Push e no Upper vem em ordem e fadiga diferentes, então
-   comparar entre treinos distorce. Só cai para outro treino se nunca tiver sido
-   feito neste — aí a tela avisa. */
-/* Com máquina informada, ela é o critério mais forte de todos: primeiro tenta
-   achar essa máquina no mesmo treino, depois essa máquina em qualquer treino, e
-   só then cai para a busca antiga (ignorando máquina). Sem máquina informada,
-   nada muda — é a busca de sempre. */
+/* Última execução do exercício: a mais recente, em qualquer dia ou treino (pedido do Rubem,
+   28/12/2026). Com máquina informada, só conta a mesma máquina. A tela diz de onde veio. */
 function programaDaRotina(id){ const r=S.routines.find(x=>x.id===id); return r ? r.programa : null; }
 function ultimaExecucao(exId, rotId, maquina){
-  const id = rotId===undefined ? (S.active ? S.active.routineId : null) : rotId;
   const alvo = maquina ? maquina.trim().toLowerCase() : null;
   for(let i=S.sessions.length-1;i>=0;i--){
     const se = S.sessions[i];
     const en = se.entries.find(x=>x.exId===exId);
     if(!en || !en.sets.some(s=>s.done && valida(s))) continue;
     if(alvo && (en.maquina||"").trim().toLowerCase()!==alvo) continue;   // com máquina definida, só conta a mesma
-    return {sets: en.sets.filter(s=>s.done && valida(s)), mesmoTreino: se.routineId===id, nome: se.name, quando: se.end||se.start};
+    return {sets: en.sets.filter(s=>s.done && valida(s)), nome: se.name, maquina: en.maquina||"", quando: se.end||se.start};
   }
   return null;
 }
@@ -1640,7 +1634,7 @@ function recalcularSugestoes(en, rotId){
     const tp=tipoSerie(st), i=idx[tp]++;
     if(st.done) return;
     const lista=ref[tp], p = lista && lista.length ? lista[Math.min(i, lista.length-1)] : null;
-    st.sug = p ? {w:fmt(num(p.w)), r:String(num(p.r))} : null;
+    st.sug = p ? {w:pesoTxt(num(p.w)), r:String(num(p.r))} : null;
   });
 }
 
@@ -2687,7 +2681,7 @@ setInterval(() => {
     const v=$("#restV"); if(v && v.textContent && v.textContent!=="descanso acabou") v.textContent="";
   }
   if(S.active){
-    const el=$("#elapsed"); if(el) el.textContent=dur(Date.now()-S.active.start);
+    const el=$("#elapsed"); if(el) el.textContent=dur(tempoAtivo(S.active));
     const barra=document.querySelector(".emtreino");
     const precisa = !(naSessao && view==="treinar");
     if(precisa && !barra) renderFloat();
@@ -2705,7 +2699,7 @@ function renderTop(){
       <button class="btn ghost sm" data-act="voltarTreino" aria-label="Voltar sem finalizar o treino"
         style="font-size:20px;line-height:1;padding:2px 8px 2px 0">←</button>
       <div class="grow" style="min-width:0"><h1 class="ellip">${esc(S.active.name)}</h1>
-        <p class="muted tnum" style="font-size:13.5px"><span id="elapsed">${dur(Date.now()-S.active.start)}</span> · ${n} série${n===1?"":"s"}${v>0?" · "+ton(v):""}</p></div>
+        <p class="muted tnum" style="font-size:13.5px"><span id="elapsed">${dur(tempoAtivo(S.active))}</span> · ${n} série${n===1?"":"s"}${v>0?" · "+ton(v):""}</p></div>
       <button class="btn primary" data-act="finish">Concluir</button></div>`;
   } else {
     const titles={treinar:"Treino",historico:"Histórico",progresso:"Progresso",
@@ -2854,7 +2848,7 @@ function vTreinar(){
 function cardExercicio(en, ei, foco, cabecalho){
   const ex=exById(en.exId), tp=porTempo(en.exId);
   const ult = ultimaExecucao(en.exId, undefined, en.maquina), prev = ult ? ult.sets : null;
-  const deOnde = ult ? esc(ult.nome)+", "+dateLabel(ult.quando) : "";
+  const deOnde = ult ? esc(origemTxt(ult, en.maquina)) : "";
   const rec = bestFor(en.exId, null, en.maquina);
   let prIdx=-1, prBest=0;
   if(rec.w>0) en.sets.forEach((st,si) => { if(!st.done || !valida(st)) return;
@@ -2872,7 +2866,7 @@ function cardExercicio(en, ei, foco, cabecalho){
   if(foco){
     if(rec.w>0 || rec.e>0 || rec.seg>0){
       h += `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
-        <span class="tag pr">recorde ${rec.seg>0?tempoTxt(rec.seg):rec.w>0?fmt(rec.w)+" kg":"índice "+Math.round(rec.e)}</span>
+        <span class="tag pr">recorde ${rec.seg>0?tempoTxt(rec.seg):rec.w>0?pesoTxt(rec.w)+" kg":"índice "+Math.round(rec.e)}</span>
         <button class="chip" data-act="verProg" data-id="${en.exId}">Ver progressão</button></div>`;
     } else {
       h += `<div class="row" style="margin-top:8px"><button class="chip" data-act="verProg" data-id="${en.exId}">Ver progressão</button></div>`;
@@ -2941,7 +2935,7 @@ function novasSeries(exId){
   const prev = lastSetsFor(exId);
   return [0,1,2].map(i => {
     const p = prev ? prev[Math.min(i, prev.length-1)] : null;
-    return {w:"", r:"", done:false, sug: p ? {w:fmt(num(p.w)), r:String(num(p.r))} : null};
+    return {w:"", r:"", done:false, sug: p ? {w:pesoTxt(num(p.w)), r:String(num(p.r))} : null};
   });
 }
 
@@ -2984,7 +2978,7 @@ function vSessionFoco(){
       ${cardExercicio(en, focoIdx, true, true)}
     </div>
     <div class="stack"><button class="btn wide" data-act="pickWorkout">+ Adicionar exercício</button></div>
-    <div class="stack" style="text-align:center"><button class="btn ghost danger" data-act="cancelWorkout">Descartar treino</button></div>`;
+    <div class="stack" style="text-align:center"><button class="btn ghost danger" data-act="cancelWorkout">${S.active.original?"Desfazer retomada":"Descartar treino"}</button></div>`;
   return h;
 }
 
@@ -3011,11 +3005,15 @@ function metricasEx(sets){
   return {series:val.length, reps, carga, indice, volume, maior};
 }
 
+// "Push B, 22 de dez." (e a máquina, quando a pessoa não preencheu a dela)
+function origemTxt(u, maquina){
+  return u.nome+", "+dateLabel(u.quando).replace(/^(Hoje|Ontem)$/, x=>x.toLowerCase())+(u.maquina && !maquina ? " · "+u.maquina : "");
+}
 function comparativoEx(exId, setsAtuais, maquina){
   const agora = metricasEx(setsAtuais);
   const u = ultimaExecucao(exId, undefined, maquina);
   return {agora, antes: u ? metricasEx(u.sets) : null,
-          mesmoTreino: u ? u.mesmoTreino : true, ondeFoi: u ? u.nome : ""};
+          ondeFoi: u ? origemTxt(u, maquina) : ""};
 }
 
 function melhorSerie(sets, tp){
@@ -3035,7 +3033,7 @@ function sessaoAberta(ei, en){
 function semExercicios(){
   return `<div class="empty">Treino sem exercícios ainda.<br>Adicione o primeiro para começar a registrar.</div>
     <div class="stack"><button class="btn wide primary" data-act="pickWorkout">+ Adicionar exercício</button></div>
-    <div class="stack" style="text-align:center"><button class="btn ghost danger" data-act="cancelWorkout">Descartar treino</button></div>`;
+    <div class="stack" style="text-align:center"><button class="btn ghost danger" data-act="cancelWorkout">${S.active.original?"Desfazer retomada":"Descartar treino"}</button></div>`;
 }
 
 function vSession(){
@@ -3076,7 +3074,7 @@ function vSession(){
   });
 
   h += `<div class="stack"><button class="btn wide" data-act="pickWorkout">+ Adicionar exercício</button></div>
-        <div class="stack" style="text-align:center"><button class="btn ghost danger" data-act="cancelWorkout">Descartar treino</button></div>`;
+        <div class="stack" style="text-align:center"><button class="btn ghost danger" data-act="cancelWorkout">${S.active.original?"Desfazer retomada":"Descartar treino"}</button></div>`;
   return h;
 }
 
@@ -3356,7 +3354,7 @@ function vCalendario(){
 }
 
 function usoDoExercicio(id){
-  const treinos = S.sessions.filter(se => se.entries.some(en => en.exId===id)).length;
+  const treinos = sessoesTodas().filter(se => se.entries.some(en => en.exId===id)).length;
   const rotinas = S.routines.filter(r => r.items.some(it => it.exId===id)).length;
   return {treinos, rotinas};
 }
@@ -3581,7 +3579,7 @@ function vProgresso(){
       </div>` : ""}</div>
     <div class="stats stack">
       ${comCarga
-        ? `<div class="stat"><b>${fmt(bw)} kg</b><span>maior carga</span></div>
+        ? `<div class="stat"><b>${pesoTxt(bw)} kg</b><span>maior carga</span></div>
            <div class="stat"><b>${Math.round(be)}</b><span>índice de força</span></div>`
         : `<div class="stat"><b>${tp?tempoTxt(brm):brm}</b><span>${tp?"maior tempo":"maior série (reps)"}</span></div>
            <div class="stat"><b>${tp?tempoTxt(repsTot):repsTot}</b><span>${tp?"tempo total":"reps no total"}</span></div>`}
@@ -3700,7 +3698,7 @@ function renderFloat(){
       <span class="pt" aria-hidden="true"></span>
       <div class="grow" style="min-width:0">
         <strong class="ellip" style="display:block;font-size:14px">${esc(S.active.name)}</strong>
-        <span class="ellip" style="display:block;font-size:12px;opacity:.8">em andamento · ${dur(Date.now()-S.active.start)} · ${pl(n,"série","séries")}</span>
+        <span class="ellip" style="display:block;font-size:12px;opacity:.8">em andamento · ${dur(tempoAtivo(S.active))} · ${pl(n,"série","séries")}</span>
       </div>
       <button data-act="retomar">Voltar ao treino</button></div>`);
   }
@@ -3817,7 +3815,7 @@ function renderFloat(){
   }
   if(progGer){
     const at=progAtivo(), vazio=progGer!=="menu";
-    const qtd=S.routines.filter(r=>r.programa===at.id).length + S.sessions.filter(se=>se.programa===at.id).length;
+    const qtd=S.routines.filter(r=>r.programa===at.id).length + sessoesTodas().filter(se=>se.programa===at.id).length;
     host.insertAdjacentHTML("beforeend", `<div class="overlay" data-act="fecharProg"><div class="sheet" data-stop="1">
       <header><h2 class="ellip">${progGer==="novo"?"Novo treino":progGer==="renomear"?"Renomear treino":"Treinos"}</h2><button class="btn sm" data-act="fecharProg">Fechar</button></header>
       <div class="body">${vazio ? `
@@ -3862,7 +3860,7 @@ function renderFloat(){
   }
   if(resumoEx!==null && S.active && S.active.entries[resumoEx]){
     const ei=resumoEx, en=S.active.entries[ei], ex=exById(en.exId);
-    const {agora, antes, mesmoTreino, ondeFoi} = comparativoEx(en.exId, en.sets, en.maquina);
+    const {agora, antes, ondeFoi} = comparativoEx(en.exId, en.sets, en.maquina);
     const pendente = proximoPendente(ei);
     const tudoFeito = pendente===null;
     const linha = (rotulo, val, ant, unidade, casas) => {
@@ -3881,8 +3879,7 @@ function renderFloat(){
         <h3 class="ellip">${esc(ex.name)}</h3>
         <p class="muted" style="font-size:13px;margin-top:2px">${
           !antes ? "Primeira vez neste exercício"
-          : mesmoTreino ? "Comparado com a última vez neste dia"
-          : "Primeira vez neste dia — comparando com “"+esc(ondeFoi)+"”"}</p>
+          : "Comparado com a última vez: "+esc(ondeFoi)}</p>
         <div class="row" style="margin-top:14px;align-items:flex-start;flex-wrap:wrap;row-gap:14px">
           ${linha("séries", agora.series, antes&&antes.series)}
           ${porTempo(en.exId) ? linha("tempo total", agora.reps, antes&&antes.reps, " s")+linha("maior tempo", agora.maior, antes&&antes.maior, " s") : `${linha("reps", agora.reps, antes&&antes.reps)}
@@ -4253,7 +4250,7 @@ function newSession(routine){
       if(tipo!=="T") st.tipo = tipo;
       if(tipo==="T"){
         const p = prev ? prev[Math.min(iValida, prev.length-1)] : null;
-        if(p) st.sug = {w:fmt(num(p.w)), r:String(num(p.r))};
+        if(p) st.sug = {w:pesoTxt(num(p.w)), r:String(num(p.r))};
         iValida++;
       }
       sets.push(st);
@@ -4273,8 +4270,12 @@ function newSession(routine){
    volta com o mesmo id; ao descartar, volta como estava. As séries que faltavam vêm do plano do dia. */
 const RETOMAR_MS = 12*60*60*1000;
 function podeRetomar(se){
-  return !!se && !S.active && S.sessions[S.sessions.length-1]===se && Date.now()-(se.end||se.start) < RETOMAR_MS;
+  return !!se && !S.active && Number.isFinite(se.end) && S.sessions[S.sessions.length-1]===se && Date.now()-se.end < RETOMAR_MS;
 }
+// o treino retomado sai de S.sessions por enquanto, mas continua sendo um treino feito
+const sessoesTodas = () => S.active && S.active.original ? S.sessions.concat(S.active.original) : S.sessions;
+// tempo de treino: a pausa longa entre concluir e retomar não conta
+const tempoAtivo = a => Math.max(0, Date.now()-a.start-(a.pausa||0));
 function retomarTreino(id){
   const se=S.sessions.find(x=>x.id===id); if(!podeRetomar(se)) return;
   S.sessions.pop();   // antes de montar: as sugestões ficam iguais às do início do treino
@@ -4284,10 +4285,10 @@ function retomarTreino(id){
     const i=plano.findIndex(x=>x && x.exId===feito.exId);
     const en=i>=0 ? plano[i] : {exId:feito.exId, rest:90, reps:"", note:"", maquina:"", sets:[]};
     if(i>=0) plano[i]=null;
-    en.note=feito.note||""; en.maquina=feito.maquina||en.maquina;
+    en.note=feito.note||""; en.maquina=feito.maquina||"";
     const usadas=new Set();
     (feito.sets||[]).forEach(s => {
-      const st={w:num(s.w)?fmt(num(s.w)):"", r:num(s.r)?String(num(s.r)):"", done:true, sug:null};
+      const st={w:num(s.w)?pesoTxt(num(s.w)):"", r:num(s.r)?String(num(s.r)):"", done:true, sug:null};
       if(!valida(s)) st.tipo=tipoSerie(s);
       if(Number.isFinite(s.ts)) st.ts=s.ts;
       const k=en.sets.findIndex((x,n) => !usadas.has(n) && !x.done && tipoSerie(x)===tipoSerie(st));
@@ -4298,6 +4299,7 @@ function retomarTreino(id){
   });
   a.entries=feitas.concat(plano.filter(Boolean));
   Object.assign(a, {routineId:se.routineId, name:se.name, programa:se.programa, start:se.start, original:se});
+  const parado=Date.now()-se.end; if(parado>FOLGA_FIM_MS) a.pausa=parado;
   if(se.fc) a.fc=se.fc.p.map(([sg,b]) => [se.start+sg*1000, b]);
   focoIdx=Math.max(0, a.entries.findIndex(en => en.sets.some(st=>!st.done)));
   openId=null; save(); render(); toast("Treino retomado.");
@@ -4457,20 +4459,21 @@ function finish(){
     }
     let bw=0,be=0;
     validas.forEach(s=>{ if(s.w>bw)bw=s.w; const e=e1rm(s.w,s.r); if(e>be)be=e; });
-    if(bw>before.w+0.001) prs.push(exById(en.exId).name+" "+fmt(bw)+" kg");
+    if(bw>before.w+0.001) prs.push(exById(en.exId).name+" "+pesoTxt(bw)+" kg");
     else if(be>before.e+0.001) prs.push(exById(en.exId).name+" (índice)");
   });
   // treino esquecido aberto: se passou mais de 30 min da última série marcada, o fim é essa série
   const agora = Date.now();
   const ultima = Math.max(0, ...a.entries.flatMap(en=>en.sets.filter(s=>s.done && Number.isFinite(s.ts)).map(s=>s.ts)));
   const antes = a.original;   // treino retomado: se nada novo foi marcado, o fim continua o mesmo
-  const semNovas = !!antes && ultima <= antes.end;
+  const horaAntes = antes ? Math.max(antes.end, ...antes.entries.flatMap(en=>en.sets.map(s=>+s.ts||0))) : 0;
+  const semNovas = !!antes && ultima <= horaAntes, pausa = (antes && a.pausa) || 0;
   const esquecido = !semNovas && ultima > a.start && agora - ultima > FOLGA_FIM_MS;
-  const fimTreino = semNovas ? antes.end : esquecido ? ultima : agora;
+  const fimTreino = semNovas ? antes.end : Math.max(antes ? antes.end : 0, (esquecido ? ultima : agora) - pausa);
   const nova = {id:antes?antes.id:uid(), routineId:a.routineId, programa:(antes&&antes.programa)||(a.routineId&&programaDaRotina(a.routineId))||a.programa||undefined, name:a.name, start:a.start, end: fimTreino, entries};
-  const fc = fcResumo(a.fc, a.start, fimTreino); if(fc) nova.fc = fc;
+  const fc = (semNovas || pausa) && antes.fc ? antes.fc : fcResumo(a.fc, a.start, fimTreino); if(fc) nova.fc = fc;
   if(antes){   // mantém o que veio junto com o treino original (ex.: batimentos do relógio)
-    if(antes.fc){ if(nova.fc){ nova.fc.x=Math.max(nova.fc.x, antes.fc.x); nova.fc.n=Math.min(nova.fc.n, antes.fc.n); } else nova.fc=antes.fc; }
+    if(antes.fc && nova.fc!==antes.fc){ if(nova.fc){ nova.fc.x=Math.max(nova.fc.x, antes.fc.x); nova.fc.n=Math.min(nova.fc.n, antes.fc.n); } else nova.fc=antes.fc; }
     for(const k in antes) if(!(k in nova)) nova[k]=antes[k];
   }
   S.sessions.push(nova);
@@ -4536,7 +4539,7 @@ document.addEventListener("click", ev => {
     render(); return;
   }
   switch(a){
-    case "nav": if(view==="edit") syncRoutineName(); if(t.dataset.v!=="historico"){ histLimite=15; histProg=null; } view=t.dataset.v;
+    case "nav": if(view==="edit") syncRoutineName(); if(t.dataset.v!=="historico"){ histLimite=15; histProg=null; openId=null; } view=t.dataset.v;
       S.meta=Object.assign({},S.meta||{},{aba:view}); save(); render(); break;
     case "dlgSim": { const fn=dialogo && dialogo.fn; dialogo=null; renderFloat(); if(fn) fn(); break; }
     case "dlgNao": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
@@ -4736,7 +4739,7 @@ document.addEventListener("click", ev => {
       moverRot=null; renderFloat(); break;
     case "moverPara": { const r=S.routines.find(x=>x.id===moverRot), p=S.programas.find(x=>x.id===id);
       if(!r || !p || p.arquivado) break;
-      r.programa=p.id; S.sessions.forEach(se=>{ if(se.routineId===r.id) se.programa=p.id; });
+      r.programa=p.id; sessoesTodas().forEach(se=>{ if(se.routineId===r.id) se.programa=p.id; });
       S.routines=S.routines.filter(x=>x!==r).concat([r]);   // entra no fim da sequência do destino
       moverRot=null; rotinaAberta=null; save(); render(); toast("“"+r.name+"” movido para “"+p.nome+"”."); break; }
     case "progMenu": progGer = S.programas.length<2 ? "novo" : "menu"; progNomeRascunho=null; renderFloat(); break;
@@ -4752,7 +4755,7 @@ document.addEventListener("click", ev => {
       else { const p={id:uid(), nome}; S.programas.push(p); S.progAtivo=p.id; rotinaAberta=null; histLimite=15; }
       progGer=null; progNomeRascunho=null; save(); render(); break; }
     case "progApagar": { const at=progAtivo();
-      if(programasAtivos().length<2 || S.routines.some(r=>r.programa===at.id) || S.sessions.some(se=>se.programa===at.id)) break;
+      if(programasAtivos().length<2 || S.routines.some(r=>r.programa===at.id) || sessoesTodas().some(se=>se.programa===at.id)) break;
       progGer=null;
       pedirConfirmacao("Apagar treino?", "“"+at.nome+"” não tem dias montados nem histórico.", "Apagar", () => {
         S.programas=S.programas.filter(p=>p.id!==at.id); S.progAtivo=programasAtivos()[0].id; save(); render(); toast("Treino apagado."); });
@@ -4940,7 +4943,7 @@ document.addEventListener("click", ev => {
     case "cancelWorkout": {
       const feitas=doneSets(S.active.entries), antes=S.active.original;
       pedirConfirmacao(antes ? "Desfazer a retomada?" : "Descartar o treino?",
-        antes ? "O treino volta ao histórico como estava quando foi concluído." :
+        antes ? "O treino volta ao histórico como estava quando foi concluído. Séries novas ou alteradas se perdem." :
         feitas ? (feitas===1 ? "A série marcada será perdida e nada vai para o histórico." : `As ${feitas} séries marcadas serão perdidas e nada vai para o histórico.`)
                : "O treino em andamento será encerrado sem registrar nada.",
         antes ? "Desfazer" : "Descartar",
@@ -4990,6 +4993,7 @@ document.addEventListener("input", ev => {
   if(el.dataset.f && el.dataset.e!==undefined && el.dataset.s!==undefined && S.active){
     if(+el.dataset.e !== ultimoMexido) ultimoMexido = +el.dataset.e;
     const st=S.active.entries[+el.dataset.e].sets[+el.dataset.s];
+    if(el.value.includes("-")) el.value=el.value.replace(/-/g,"");   // carga e repetições nunca são negativas
     st[el.dataset.f]=el.value; save(); return;
   }
   if(el.dataset.note!==undefined && S.active){
@@ -5265,7 +5269,7 @@ function ponteAplicar(it){
     if(en.sets.length>=20) return "fila";
     st = {w:"",r:"",done:false,sug:null}; en.sets.push(st); ajustarPlanoSeries(en, 1);
   }
-  st.w = porTempo(en.exId) ? "0" : fmt(num(it.cargaKg)); st.r = String(Math.round(num(it.reps)));
+  st.w = porTempo(en.exId) ? "0" : pesoTxt(num(it.cargaKg)); st.r = String(Math.round(num(it.reps)));
   st.done = true; st.ts = it.timestamp; st.sug = null;
   ultimoMexido = i; dobrado.delete(i); en.skipped = false;
   if(mostrarResumo() && en.sets.every(x=>x.done)) resumoEx = i;
