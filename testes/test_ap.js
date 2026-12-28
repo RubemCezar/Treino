@@ -31,7 +31,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   t(sets[0].tipo==="A" && sets[1].tipo==="P" && !sets[2].tipo,"aquecimento e preparatória ficam marcados");
 
   // nenhum número inclui A/P
-  clique(w,'[data-act="openSession"]'); await esperar(25);
+  if(!w.document.querySelector('[data-act="delSession"]')) clique(w,'[data-act="openSession"]'); await esperar(25);
   const card=w.document.querySelector('#view .card').textContent.replace(/\s+/g," ");
   t(/3 séries/.test(card),"histórico conta 3 séries, não 5");
   t(/A 12×20/.test(card) && /P 6×40/.test(card),"e mostra A e P à parte, marcados");

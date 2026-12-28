@@ -1436,6 +1436,10 @@ function migrar(){
   S.routines = S.routines.filter(obj);
   if(S.active && (!obj(S.active) || !Array.isArray(S.active.entries))) S.active=null;
   if(S.active) S.active.entries = S.active.entries.filter(en => obj(en) && en.exId && Array.isArray(en.sets));
+  if(S.active && S.active.original!==undefined){
+    const o=S.active.original;
+    if(!obj(o) || !o.id || !Array.isArray(o.entries) || !Number.isFinite(o.start) || !Number.isFinite(o.end)) delete S.active.original;
+  }
   if(S.active && Array.isArray(S.active.fc))   // leituras {t,bpm} da versão anterior viram pares [t,bpm]
     S.active.fc = S.active.fc.map(q => obj(q) && !Array.isArray(q) ? [q.t,q.bpm] : q);
   if(S.active && S.active.fc!==undefined)
@@ -1602,58 +1606,27 @@ function bestFor(exId, exceptId, maquina){
    achar essa máquina no mesmo treino, depois essa máquina em qualquer treino, e
    só then cai para a busca antiga (ignorando máquina). Sem máquina informada,
    nada muda — é a busca de sempre. */
-/* Programa: o treino ativo não "empresta" carga de um irmão do mesmo programa
-   (Push B não olha o Push A); só de treinos de outros programas ou livres. */
 function programaDaRotina(id){ const r=S.routines.find(x=>x.id===id); return r ? r.programa : null; }
-function ehIrmao(se, id){
-  if(!id || !se.routineId || se.routineId===id) return false;
-  const pa = programaDaRotina(id);
-  return !!pa && (programaDaRotina(se.routineId)||se.programa)===pa;
-}
 function ultimaExecucao(exId, rotId, maquina){
   const id = rotId===undefined ? (S.active ? S.active.routineId : null) : rotId;
   const alvo = maquina ? maquina.trim().toLowerCase() : null;
-
-  if(alvo){
-    let outraMaquina = null;
-    for(let i=S.sessions.length-1;i>=0;i--){
-      const se = S.sessions[i];
-      const en = se.entries.find(x=>x.exId===exId);
-      if(!en || !en.sets.some(s=>s.done && valida(s))) continue;
-      if((en.maquina||"").trim().toLowerCase()!==alvo) continue;   // com máquina definida, só conta a mesma
-      if(ehIrmao(se,id)) continue;
-      const sets = en.sets.filter(s=>s.done && valida(s));
-      if(se.routineId === id) return {sets, mesmoTreino:true, nome:se.name};
-      if(!outraMaquina) outraMaquina = {sets, mesmoTreino:false, nome:se.name};
-    }
-    return outraMaquina;   // pode ser null: primeira vez nessa máquina
-  }
-
-  let fora = null;
   for(let i=S.sessions.length-1;i>=0;i--){
     const se = S.sessions[i];
     const en = se.entries.find(x=>x.exId===exId);
     if(!en || !en.sets.some(s=>s.done && valida(s))) continue;
-    if(ehIrmao(se,id)) continue;
-    const sets = en.sets.filter(s=>s.done && valida(s));
-    if(se.routineId === id) return {sets, mesmoTreino:true, nome:se.name};
-    if(!fora) fora = {sets, mesmoTreino:false, nome:se.name};
+    if(alvo && (en.maquina||"").trim().toLowerCase()!==alvo) continue;   // com máquina definida, só conta a mesma
+    return {sets: en.sets.filter(s=>s.done && valida(s)), mesmoTreino: se.routineId===id, nome: se.name, quando: se.end||se.start};
   }
-  return fora;
+  return null;
 }
 function ultimosDoTipo(exId, tipo, rotId, maquina){
-  const id = rotId===undefined ? (S.active ? S.active.routineId : null) : rotId;
   const alvo = maquina ? maquina.trim().toLowerCase() : null;
-  let fora=null;
   for(let i=S.sessions.length-1;i>=0;i--){
-    const se=S.sessions[i], en=se.entries.find(x=>x.exId===exId); if(!en) continue;
+    const en=S.sessions[i].entries.find(x=>x.exId===exId); if(!en) continue;
     if(alvo && (en.maquina||"").trim().toLowerCase()!==alvo) continue;
-    if(ehIrmao(se,id)) continue;
-    const sets=en.sets.filter(x=>x.done && tipoSerie(x)===tipo); if(!sets.length) continue;
-    if(se.routineId===id) return sets;
-    if(!fora) fora=sets;
+    const sets=en.sets.filter(x=>x.done && tipoSerie(x)===tipo); if(sets.length) return sets;
   }
-  return fora;
+  return null;
 }
 
 /* Sugestões de todas as séries ainda não feitas, cada tipo puxando da sua
@@ -2880,7 +2853,8 @@ function vTreinar(){
 
 function cardExercicio(en, ei, foco, cabecalho){
   const ex=exById(en.exId), tp=porTempo(en.exId);
-  const prev = lastSetsFor(en.exId, undefined, en.maquina);
+  const ult = ultimaExecucao(en.exId, undefined, en.maquina), prev = ult ? ult.sets : null;
+  const deOnde = ult ? esc(ult.nome)+", "+dateLabel(ult.quando) : "";
   const rec = bestFor(en.exId, null, en.maquina);
   let prIdx=-1, prBest=0;
   if(rec.w>0) en.sets.forEach((st,si) => { if(!st.done || !valida(st)) return;
@@ -2890,7 +2864,7 @@ function cardExercicio(en, ei, foco, cabecalho){
     en.sets.forEach((st,si) => { if(st.done && valida(st) && num(st.r)>maior){ maior=num(st.r); prIdx=si; } }); }
 
   let h = `<p class="muted" style="font-size:12.5px;margin-top:2px">${esc(ex.muscle)}${
-    prev ? (foco ? "" : " · última: "+prev.map(x=>par(x.w,x.r,tp)).join(", "))
+    prev ? (foco ? " · última vez: "+deOnde : " · última ("+deOnde+"): "+prev.map(x=>par(x.w,x.r,tp)).join(", "))
          : (en.maquina ? " · primeira vez nesta máquina" : " · primeira vez")}</p>`;
 
   if(typeof en.obs==="string" && en.obs) h += `<p style="font-size:13px;margin-top:8px;overflow-wrap:anywhere">📌 ${esc(en.obs)}</p>`;
@@ -3280,6 +3254,7 @@ function cardSessao(se, aberto){
     </div>
     ${aberto ? `<div class="sep"></div>${listaExercicios(se, true)}${blocoFC(se)}
       <div class="row" style="margin-top:8px">
+        ${podeRetomar(se) ? `<button class="btn sm primary" data-act="retomarConcluido" data-id="${se.id}">Retomar treino</button>` : ""}
         <button class="btn sm danger" data-act="delSession" data-id="${se.id}" style="margin-left:auto">Apagar treino</button>
       </div>` : ""}
   </div>`;
@@ -4293,6 +4268,41 @@ function newSession(routine){
   view="treinar"; naSessao=true; focoIdx=0; wake(true); save(); render();
 }
 
+/* Retomar o último treino (concluído sem querer). Vale só para o mais recente e por 12 h.
+   Ele sai do histórico enquanto está aberto e uma cópia fica em S.active.original: ao concluir,
+   volta com o mesmo id; ao descartar, volta como estava. As séries que faltavam vêm do plano do dia. */
+const RETOMAR_MS = 12*60*60*1000;
+function podeRetomar(se){
+  return !!se && !S.active && S.sessions[S.sessions.length-1]===se && Date.now()-(se.end||se.start) < RETOMAR_MS;
+}
+function retomarTreino(id){
+  const se=S.sessions.find(x=>x.id===id); if(!podeRetomar(se)) return;
+  S.sessions.pop();   // antes de montar: as sugestões ficam iguais às do início do treino
+  newSession(S.routines.find(r=>r.id===se.routineId)||null);
+  const a=S.active, plano=a.entries.slice();
+  const feitas=(se.entries||[]).map(feito => {
+    const i=plano.findIndex(x=>x && x.exId===feito.exId);
+    const en=i>=0 ? plano[i] : {exId:feito.exId, rest:90, reps:"", note:"", maquina:"", sets:[]};
+    if(i>=0) plano[i]=null;
+    en.note=feito.note||""; en.maquina=feito.maquina||en.maquina;
+    const usadas=new Set();
+    (feito.sets||[]).forEach(s => {
+      const st={w:num(s.w)?fmt(num(s.w)):"", r:num(s.r)?String(num(s.r)):"", done:true, sug:null};
+      if(!valida(s)) st.tipo=tipoSerie(s);
+      if(Number.isFinite(s.ts)) st.ts=s.ts;
+      const k=en.sets.findIndex((x,n) => !usadas.has(n) && !x.done && tipoSerie(x)===tipoSerie(st));
+      if(k>=0){ en.sets[k]=st; usadas.add(k); } else { usadas.add(en.sets.length); en.sets.push(st); }
+    });
+    recalcularSugestoes(en, se.routineId);
+    return en;
+  });
+  a.entries=feitas.concat(plano.filter(Boolean));
+  Object.assign(a, {routineId:se.routineId, name:se.name, programa:se.programa, start:se.start, original:se});
+  if(se.fc) a.fc=se.fc.p.map(([sg,b]) => [se.start+sg*1000, b]);
+  focoIdx=Math.max(0, a.entries.findIndex(en => en.sets.some(st=>!st.done)));
+  openId=null; save(); render(); toast("Treino retomado.");
+}
+
 /* Depois de concluir, ensina à rotina quantas séries de cada tipo essa pessoa
    costuma fazer nesse exercício — para a PRÓXIMA sessão já oferecer as mesmas
    caixas de aquecimento/preparatória, sem forçar a marcar de novo toda vez. */
@@ -4453,14 +4463,21 @@ function finish(){
   // treino esquecido aberto: se passou mais de 30 min da última série marcada, o fim é essa série
   const agora = Date.now();
   const ultima = Math.max(0, ...a.entries.flatMap(en=>en.sets.filter(s=>s.done && Number.isFinite(s.ts)).map(s=>s.ts)));
-  const esquecido = ultima > a.start && agora - ultima > FOLGA_FIM_MS;
-  const fimTreino = esquecido ? ultima : agora;
-  const nova = {id:uid(), routineId:a.routineId, programa:(a.routineId&&programaDaRotina(a.routineId))||a.programa||undefined, name:a.name, start:a.start, end: fimTreino, entries};
+  const antes = a.original;   // treino retomado: se nada novo foi marcado, o fim continua o mesmo
+  const semNovas = !!antes && ultima <= antes.end;
+  const esquecido = !semNovas && ultima > a.start && agora - ultima > FOLGA_FIM_MS;
+  const fimTreino = semNovas ? antes.end : esquecido ? ultima : agora;
+  const nova = {id:antes?antes.id:uid(), routineId:a.routineId, programa:(antes&&antes.programa)||(a.routineId&&programaDaRotina(a.routineId))||a.programa||undefined, name:a.name, start:a.start, end: fimTreino, entries};
   const fc = fcResumo(a.fc, a.start, fimTreino); if(fc) nova.fc = fc;
+  if(antes){   // mantém o que veio junto com o treino original (ex.: batimentos do relógio)
+    if(antes.fc){ if(nova.fc){ nova.fc.x=Math.max(nova.fc.x, antes.fc.x); nova.fc.n=Math.min(nova.fc.n, antes.fc.n); } else nova.fc=antes.fc; }
+    for(const k in antes) if(!(k in nova)) nova[k]=antes[k];
+  }
   S.sessions.push(nova);
+  openId = nova.id;   // o card abre com o botão "Retomar treino" à vista
   if(esquecido) toast("Duração ajustada: o treino terminou na última série marcada.");
   histProg = S.sessions[S.sessions.length-1].programa || null;   // abre o histórico onde o treino entrou
-  S.active=null; restEnd=0; exMenu=null; progSheet=null; picker=null; resumoEx=null; dobrado.clear(); ultimoMexido=null; naSessao=false; focoIdx=0; view="historico"; wake(false); resumoFC = fc ? nova.id : null; save(); render();
+  S.active=null; restEnd=0; exMenu=null; progSheet=null; picker=null; resumoEx=null; dobrado.clear(); ultimoMexido=null; naSessao=false; focoIdx=0; view="historico"; wake(false); resumoFC = nova.fc ? nova.id : null; save(); render();
   toast(prs.length ? "Treino salvo · "+prs.length+" recorde"+(prs.length>1?"s":"")+": "+prs.slice(0,2).join(", ") : "Treino salvo.");
 }
 
@@ -4919,14 +4936,16 @@ document.addEventListener("click", ev => {
     case "tipoSerie": { const st=S.active.entries[i].sets[j];
       st.tipo=proxTipo(st); delete st.warm; recalcularSugestoes(S.active.entries[i]); reajustarPlanoAposTipo(S.active.entries[i]); save(); render(); break; }
     case "finish": finish(); break;
+    case "retomarConcluido": retomarTreino(id); break;
     case "cancelWorkout": {
-      const feitas=doneSets(S.active.entries);
-      pedirConfirmacao("Descartar o treino?",
+      const feitas=doneSets(S.active.entries), antes=S.active.original;
+      pedirConfirmacao(antes ? "Desfazer a retomada?" : "Descartar o treino?",
+        antes ? "O treino volta ao histórico como estava quando foi concluído." :
         feitas ? (feitas===1 ? "A série marcada será perdida e nada vai para o histórico." : `As ${feitas} séries marcadas serão perdidas e nada vai para o histórico.`)
                : "O treino em andamento será encerrado sem registrar nada.",
-        "Descartar",
-        () => { S.active=null; restEnd=0; naSessao=false; focoIdx=0; picker=null; exMenu=null; progSheet=null;
-                 dobrado.clear(); ultimoMexido=null; wake(false); save(); render(); toast("Treino descartado."); });
+        antes ? "Desfazer" : "Descartar",
+        () => { if(antes){ S.sessions.push(antes); } S.active=null; restEnd=0; naSessao=false; focoIdx=0; picker=null; exMenu=null; progSheet=null;
+                 dobrado.clear(); ultimoMexido=null; wake(false); if(antes) migrar(); save(); render(); toast(antes?"Treino mantido como estava.":"Treino descartado."); });
       break; }
     case "openSession": openId = openId===id ? null : id; render(); break;
     case "delSession": { const se=S.sessions.find(x=>x.id===id); if(!se) break;
