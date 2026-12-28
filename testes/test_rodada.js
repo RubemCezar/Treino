@@ -40,7 +40,7 @@ const {build,esperar,clique,digitar,txt,lista,t,fim} = require("./harness.js");
 
   // histórico e progresso
   clique(w,'[data-act="nav"][data-v="historico"]'); await esperar(25);
-  clique(w,'[data-act="openSession"]'); await esperar(25);
+  if(!w.document.querySelector('[data-act="delSession"]')) clique(w,'[data-act="openSession"]'); await esperar(25);
   t(/Matrix/.test(txt(w)),"histórico mostra a máquina usada");
   clique(w,'[data-act="nav"][data-v="progresso"]'); await esperar(30);
   t(w.document.querySelectorAll('[data-act="progMaq"]').length===3,"progresso oferece Todas + 2 máquinas");

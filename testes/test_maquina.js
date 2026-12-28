@@ -39,8 +39,8 @@ const {build,esperar,clique,digitar,txt,lista,t,fim} = require("./harness.js");
   digitar(w2,w2.document.querySelector('[data-maquina="0"]'),"Máquina A");
   clique(w2,'[data-act="fecharMenu"]'); await esperar(30);
   t(/primeira vez nesta máquina/.test(txt(w2)) === false, "com a mesma máquina, não diz 'primeira vez nesta máquina'");
-  t(/última: 10×60, 9×65, 8×70/.test(txt(w2).replace(/\s+/g," ")), "compara com a sessão anterior na mesma máquina (viu: "+
-     (txt(w2).match(/última: [^▲▼]*/)||["?"])[0]+")");
+  t(/última \([^)]*\): 10×60, 9×65, 8×70/.test(txt(w2).replace(/\s+/g," ")), "compara com a sessão anterior na mesma máquina (viu: "+
+     (txt(w2).match(/última[^▲▼]*/)||["?"])[0]+")");
 
   digitar(w2,w2.document.querySelectorAll('[data-e="0"][data-f="r"]')[0],"10");
   digitar(w2,w2.document.querySelectorAll('[data-e="0"][data-f="w"]')[0],"75");
@@ -68,7 +68,7 @@ const {build,esperar,clique,digitar,txt,lista,t,fim} = require("./harness.js");
   digitar(w3,w3.document.querySelector('[data-maquina="0"]'),"Máquina B");
   clique(w3,'[data-act="fecharMenu"]'); await esperar(30);
   t(/primeira vez nesta máquina/.test(txt(w3)), "máquina nova: avisa que é a primeira vez nela");
-  t(!/última: 10×75/.test(txt(w3)), "e não herda a carga da máquina A");
+  t(!/última \([^)]*\): 10×75/.test(txt(w3)), "e não herda a carga da máquina A");
 
   fim();
 })();

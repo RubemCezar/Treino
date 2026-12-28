@@ -71,13 +71,13 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   t(e.routines.map(r=>r.id).join()==="a,x,b,z,y", "mover dentro do programa troca só entre irmãos (viu "+e.routines.map(r=>r.id)+")");
   w.close();
 
-  // 5) referência de carga: irmão não empresta; outro programa empresta na 1ª vez
+  // 5) referência de carga: vale a última vez que o exercício foi feito, em qualquer dia
   const cen5 = progAtivo => base({programas:[{id:"p1",nome:"UL"},{id:"p2",nome:"2x"}], progAtivo,
     routines:[rot("a","Push","p1"),rot("up","Upper","p1"),rot("x","Push A","p2"),rot("y","Push B","p2")],
     sessions:[sess("s1","a","Push",9,60,"p1"),sess("s3","x","Push A",2,100,"p2")]});
   w = await abrir(cen5("p2"));
   let sg = await sugestao(w,"y");
-  t(String(sg)==="60", "Push B ignora o Push A (irmão) e usa o histórico do outro programa (viu "+sg+")");
+  t(String(sg)==="100", "Push B usa a última vez, mesmo sendo do Push A (viu "+sg+")");
   w.close();
   w = await abrir(cen5("p2"));
   sg = await sugestao(w,"x");
@@ -85,7 +85,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   w.close();
   w = await abrir(cen5("p1"));
   sg = await sugestao(w,"up");
-  t(String(sg)==="100", "Upper ignora o Push (irmão) e usa o dado mais recente de outro programa (viu "+sg+")");
+  t(String(sg)==="100", "Upper usa o dado mais recente (viu "+sg+")");
   w.close();
   w = await abrir(base({programas:[{id:"p1",nome:"UL"},{id:"p2",nome:"2x"}], progAtivo:"p2",
     routines:[rot("a","Push","p1"),rot("x","Push A","p2")], sessions:[sess("s1","a","Push",9,60,"p1")]}));
@@ -96,7 +96,7 @@ const {build,esperar,clique,digitar,txt,lista,mem,t,fim} = require("./harness.js
   w = await abrir(base({programas:[{id:"p2",nome:"2x"}], progAtivo:"p2",
     routines:[rot("x","Push A","p2"),rot("y","Push B","p2")], sessions:[sess("s3","x","Push A",2,100,"p2")]}));
   sg = await sugestao(w,"y");
-  t(sg===null, "sem outro programa, Push B começa sem carga do Push A (viu "+sg+")");
+  t(String(sg)==="100", "só com o Push A no histórico, Push B já vem com a carga (viu "+sg+")");
   w.close();
 
   // 6) renomear e apagar
