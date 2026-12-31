@@ -716,7 +716,35 @@ function vDieta(){
         <button class="btn sm" data-act="editRef" data-id="${r.id}">Editar</button></div>`).join("")
       :`<p class="muted" style="font-size:13.5px;margin-top:8px">Nenhuma refeição neste dia. Escreva o que comeu do seu jeito; calorias e macros são opcionais.</p>`}
   </div>`;
+  h+=cartaoLivres(cfg);
   return h;
+}
+/* Histórico das refeições livres: todas juntas, por semana (segunda a domingo), a mais nova primeiro. */
+let livresSemanas=8;
+function cartaoLivres(cfg){
+  const todas=S.refeicoes.filter(r=>r.livre).sort((a,b)=>b.t-a.t);
+  const semanas=[];
+  todas.forEach(r => {
+    const d=new Date(r.t); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7));
+    let s=semanas[semanas.length-1];
+    if(!s || s.ini!==d.getTime()) semanas.push(s={ini:d.getTime(), refs:[]});
+    s.refs.push(r);
+  });
+  const curta=(d,opc)=>d.toLocaleDateString("pt-BR",Object.assign({day:"2-digit",month:"short"},opc));
+  const periodo=ini=>{ const a=new Date(ini), b=new Date(ini); b.setDate(b.getDate()+6);
+    const ano=b.getFullYear()!==new Date().getFullYear() ? {year:"numeric"} : {};
+    return curta(a)+" a "+curta(b,ano); };
+  const lim=cfg.limiteLivres;
+  const corpo=!todas.length ? `<p class="muted" style="font-size:13.5px;margin-top:8px">Nenhuma refeição livre registrada.</p>`
+    : semanas.slice(0,livresSemanas).map(s=>`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px">
+        <p class="muted tnum" style="font-size:12.5px">${periodo(s.ini)} · <strong style="color:var(${lim&&s.refs.length>lim?"--red":"--ink"})">${s.refs.length}${lim?" de "+lim:""}</strong></p>
+        ${s.refs.map(r=>`<div class="between" style="padding:6px 0">
+          <div class="grow" style="min-width:0"><strong class="ellip" style="display:block">${esc(r.nome)}</strong>
+            <p class="muted tnum" style="font-size:12.5px">${new Date(r.t).toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})} · ${horaDe(r.t)}${macrosTxt(r)?" · "+esc(macrosTxt(r)):""}</p></div>
+          <button class="btn sm" data-act="editRef" data-id="${esc(r.id)}">Editar</button></div>`).join("")}
+      </div>`).join("")
+      +(semanas.length>livresSemanas?`<button class="btn sm" style="margin-top:8px" data-act="maisLivres">Ver semanas mais antigas</button>`:"");
+  return `<details class="card stack" data-det="livres" ${detAberto.livres?"open":""}><summary style="cursor:pointer"><strong>Histórico de refeições livres</strong> <span class="muted tnum">· ${todas.length}</span></summary>${corpo}</details>`;
 }
 /* ---------- minha dieta (plano do nutricionista) ----------
    O texto fica só nos dados do app (S.meta.plano, vai no backup). Nada do plano vai no código, que é público.
@@ -4559,7 +4587,7 @@ document.addEventListener("click", ev => {
     case "ytPremiumVideo": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); desenharVideo(); break;
     case "ytPremium": S.meta=Object.assign({},S.meta||{},{ytPremium:t.dataset.v==="1"}); save(); render(); break;
     case "semResumo": S.meta=Object.assign({},S.meta||{},{semResumo:t.dataset.v==="1"}); save(); render(); break;
-    case "dietaDia": detAberto={agua:detAberto.agua}; dietaOff=Math.min(0, dietaOff+(+t.dataset.v||0)); render(); break;
+    case "dietaDia": detAberto={agua:detAberto.agua, livres:detAberto.livres}; dietaOff=Math.min(0, dietaOff+(+t.dataset.v||0)); render(); break;
     case "aguaAdd": { const ml=+t.dataset.ml; if(ml>=1) aguaAdd(ml, dietaOff===0?Date.now():diaIni(dietaOff)+12*36e5); break; }
     case "aguaOutro": { const e=document.getElementById("aguaOutro"), v=Math.round(num(e?e.value:""));
       if(!(v>=1 && v<=5000)){ toast("Digite um valor entre 1 e 5000 ml."); break; }
@@ -4582,6 +4610,7 @@ document.addEventListener("click", ev => {
     case "iaModelo": { const e=document.getElementById("cModelo"), v=e?e.value.trim():"";
       if(v && !/^[a-z0-9.\-]+$/i.test(v)){ toast("Nome de modelo inválido."); break; }
       lerCfgDieta(); iaGravar({modelo:v||IA_MODELO}); renderFloat(); toast("Modelo salvo."); break; }
+    case "maisLivres": livresSemanas+=8; render(); break;
     case "refLivre": if(!formRef) break; lerFormRef(); formRef.livre=!formRef.livre; renderFloat(); break;
     case "fecharRef": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       formRef=null; renderFloat(); break;
@@ -4608,7 +4637,7 @@ document.addEventListener("click", ev => {
     case "salvarPlano": { const e=document.getElementById("planoTxt"); if(!e||!formPlano) break;
       const v=e.value.replace(/\r/g,"").trim().slice(0,PLANO_MAX);
       if(v) S.meta.plano=v; else delete S.meta.plano;
-      detAberto={agua:detAberto.agua};
+      detAberto={agua:detAberto.agua, livres:detAberto.livres};
       formPlano=null; save(); render(); renderFloat(); toast(v?"Dieta salva.":"Dieta apagada."); break; }
     case "abrirCfgDieta": { const c=dietaCfg(); cfgDieta={metaAgua:c.metaAgua, metaKcal:c.metaKcal||"", limiteLivres:c.limiteLivres, gnome:"", gml:""}; renderFloat(); break; }
     case "fecharCfgDieta": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
