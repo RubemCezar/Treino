@@ -16,7 +16,7 @@ const D=864e5, base=extra=>Object.assign({custom:[],sessions:[],routines:[],card
   t(c.includes("Hambúrguer") && c.includes("Pizza <b>") && !c.includes("Arroz"),"mostra as livres, escapadas");
   t(c.indexOf("Hambúrguer")<c.indexOf("Pizza"),"mais nova primeiro");
   t(/2 de 1/.test(c) && /1 de 1/.test(c),"total por semana com o limite");
-  t(c.includes("900 kcal"),"mostra calorias informadas");
+  t(/900\skcal/.test(c),"mostra calorias informadas");
   card().open=false; clique(w,'[data-det="livres"] summary'); await esperar(30);
   clique(w,'[data-act="dietaDia"][data-v="-1"]'); await esperar(30);
   t(card().hasAttribute("open"),"continua aberto ao trocar de dia");
