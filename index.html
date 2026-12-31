@@ -720,30 +720,36 @@ function vDieta(){
   return h;
 }
 /* Histórico das refeições livres: todas juntas, por semana (segunda a domingo), a mais nova primeiro. */
-let livresSemanas=8;
+let livresSemanas=8, livresMeses=6, livresVisao="semana";   // só da tela, não é salvo
 function cartaoLivres(cfg){
   const todas=S.refeicoes.filter(r=>r.livre).sort((a,b)=>b.t-a.t);
-  const semanas=[];
+  const porMes = livresVisao==="mes", grupos=[];
   todas.forEach(r => {
-    const d=new Date(r.t); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7));
-    let s=semanas[semanas.length-1];
-    if(!s || s.ini!==d.getTime()) semanas.push(s={ini:d.getTime(), refs:[]});
-    s.refs.push(r);
+    const d=new Date(r.t); d.setHours(0,0,0,0);
+    d.setDate(porMes ? 1 : d.getDate()-((d.getDay()+6)%7));
+    let g=grupos[grupos.length-1];
+    if(!g || g.ini!==d.getTime()) grupos.push(g={ini:d.getTime(), refs:[]});
+    g.refs.push(r);
   });
   const curta=(d,opc)=>d.toLocaleDateString("pt-BR",Object.assign({day:"2-digit",month:"short"},opc));
-  const periodo=ini=>{ const a=new Date(ini), b=new Date(ini); b.setDate(b.getDate()+6);
+  const periodo=ini=>{ const a=new Date(ini), b=new Date(ini);
+    if(porMes){ const m=a.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); return m[0].toUpperCase()+m.slice(1); }
+    b.setDate(b.getDate()+6);
     const ano=b.getFullYear()!==new Date().getFullYear() ? {year:"numeric"} : {};
     return curta(a)+" a "+curta(b,ano); };
-  const lim=cfg.limiteLivres;
+  const mostra = porMes ? livresMeses : livresSemanas;
+  const lim=porMes ? 0 : cfg.limiteLivres;   // o limite é por semana
   const corpo=!todas.length ? `<p class="muted" style="font-size:13.5px;margin-top:8px">Nenhuma refeição livre registrada.</p>`
-    : semanas.slice(0,livresSemanas).map(s=>`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px">
-        <p class="muted tnum" style="font-size:12.5px">${periodo(s.ini)} · <strong style="color:var(${lim&&s.refs.length>lim?"--red":"--ink"})">${s.refs.length}${lim?" de "+lim:""}</strong></p>
+    : `<div class="row" style="gap:6px;margin-top:10px">${[["semana","Semana"],["mes","Mês"]].map(([v,n])=>
+        `<button class="chip ${livresVisao===v?"on":""}" data-act="livresVisao" data-v="${v}" aria-pressed="${livresVisao===v}">${n}</button>`).join("")}</div>`
+      +grupos.slice(0,mostra).map(s=>`<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:8px">
+        <p class="muted tnum" style="font-size:12.5px">${periodo(s.ini)} · <strong style="color:var(${lim&&s.refs.length>lim?"--red":"--ink"})">${porMes ? pl(s.refs.length,"refeição livre","refeições livres") : s.refs.length+(lim?" de "+lim:"")}</strong></p>
         ${s.refs.map(r=>`<div class="between" style="padding:6px 0">
           <div class="grow" style="min-width:0"><strong class="ellip" style="display:block">${esc(r.nome)}</strong>
             <p class="muted tnum" style="font-size:12.5px">${new Date(r.t).toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})} · ${horaDe(r.t)}${macrosTxt(r)?" · "+esc(macrosTxt(r)):""}</p></div>
           <button class="btn sm" data-act="editRef" data-id="${esc(r.id)}">Editar</button></div>`).join("")}
       </div>`).join("")
-      +(semanas.length>livresSemanas?`<button class="btn sm" style="margin-top:8px" data-act="maisLivres">Ver semanas mais antigas</button>`:"");
+      +(grupos.length>mostra?`<button class="btn sm" style="margin-top:8px" data-act="maisLivres">Ver ${porMes?"meses":"semanas"} mais antig${porMes?"os":"as"}</button>`:"");
   return `<details class="card stack" data-det="livres" ${detAberto.livres?"open":""}><summary style="cursor:pointer"><strong>Histórico de refeições livres</strong> <span class="muted tnum">· ${todas.length}</span></summary>${corpo}</details>`;
 }
 /* ---------- minha dieta (plano do nutricionista) ----------
@@ -4610,7 +4616,8 @@ document.addEventListener("click", ev => {
     case "iaModelo": { const e=document.getElementById("cModelo"), v=e?e.value.trim():"";
       if(v && !/^[a-z0-9.\-]+$/i.test(v)){ toast("Nome de modelo inválido."); break; }
       lerCfgDieta(); iaGravar({modelo:v||IA_MODELO}); renderFloat(); toast("Modelo salvo."); break; }
-    case "maisLivres": livresSemanas+=8; render(); break;
+    case "maisLivres": if(livresVisao==="mes") livresMeses+=6; else livresSemanas+=8; render(); break;
+    case "livresVisao": livresVisao = t.dataset.v==="mes" ? "mes" : "semana"; render(); break;
     case "refLivre": if(!formRef) break; lerFormRef(); formRef.livre=!formRef.livre; renderFloat(); break;
     case "fecharRef": if(ev.target.closest("[data-stop]") && !t.classList.contains("btn")) break;
       formRef=null; renderFloat(); break;

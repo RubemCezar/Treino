@@ -54,7 +54,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 ## Dieta, FC e foto (22/12/2026)
 
 - Aba **Dieta**: água (garrafas configuráveis, meta, 7 dias), **Minha dieta** (`S.meta.plano`, texto colado pelo Rubem; `# Refeição 07:00`, um item por linha, `|` separa substituições), refeições (`S.refeicoes`; `livre:true` = fora da dieta, contador semanal). Ele só quer registrar a refeição livre; não quer meta de proteína nem favoritas.
-- **Histórico de refeições livres** (31/12/2026): card recolhível no fim da aba Dieta, agrupado por semana (segunda a domingo), com Editar; mostra 8 semanas por vez.
+- **Histórico de refeições livres** (31/12/2026): card recolhível no fim da aba Dieta, com Semana | Mês (semana de segunda a domingo), com Editar; mostra 8 semanas ou 6 meses por vez.
 - **O repositório é público: o plano alimentar e chaves nunca entram no código, nos testes nem aqui.**
 - **Foto da refeição:** API Gemini com a chave do próprio Rubem, em `localStorage` `treino:gemini` (fora de `S` e do backup). Modelo padrão em `IA_MODELO`, trocável em Ajustar dieta.
 - **FC:** leituras em `S.active.fc` `[t,bpm]`; ao concluir vira `se.fc={m,x,n,p}` com gráfico. Sessões antigas podem ter só `fcMedia/fcMax/fcMin`.
@@ -70,7 +70,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 54 arquivos `test_*.js` (895 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 54 arquivos `test_*.js` (898 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 

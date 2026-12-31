@@ -26,5 +26,14 @@ const D=864e5, base=extra=>Object.assign({custom:[],sessions:[],routines:[],card
   t(!card().textContent.includes("Livre 10"),"mostra 8 semanas");
   clique(w,'[data-act="maisLivres"]'); await esperar(30);
   t(card().textContent.includes("Livre 11"),"ver mais antigas");
+  await abrir({meta:{aba:"treinar",dieta:{limiteLivres:1}},refeicoes:[
+    {id:"a",t:new Date(2026,10,3,12).getTime(),nome:"Nov 1",livre:true},{id:"b",t:new Date(2026,10,25,12).getTime(),nome:"Nov 2",livre:true},
+    {id:"c",t:new Date(2026,11,10,12).getTime(),nome:"Dez 1",livre:true}]});
+  clique(w,'[data-act="livresVisao"][data-v="mes"]'); await esperar(30);
+  const m=card().textContent;
+  t(/Novembro de 2026 · 2 refeições livres/.test(m) && /Dezembro de 2026 · 1 refeição livre/.test(m),"agrupa por mês com total");
+  t(m.indexOf("Dezembro")<m.indexOf("Novembro") && !/ de 1\b/.test(m),"mês mais novo primeiro, sem limite semanal");
+  clique(w,'[data-act="livresVisao"][data-v="semana"]'); await esperar(30);
+  t(/1 de 1/.test(card().textContent),"volta para semana");
   fim();
 })();
