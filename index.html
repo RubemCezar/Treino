@@ -75,6 +75,7 @@
   .tag.prox{background:var(--blue-soft);color:var(--blue);vertical-align:middle;font-weight:600}
   input,select,textarea{font:inherit;color:var(--ink)}
   .field{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--surface);color:var(--ink)}
+  .nota{display:block;resize:none;field-sizing:content;max-height:40vh}   /* cresce com o texto: a anotação é para ler no treino */
   .field:focus{outline:2px solid var(--blue);outline-offset:-1px;border-color:transparent}
   .num{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 6px;text-align:center;
        font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;background:var(--surface);color:var(--ink)}
@@ -2906,8 +2907,8 @@ function cardExercicio(en, ei, foco, cabecalho){
     } else {
       h += `<div class="row" style="margin-top:8px"><button class="chip" data-act="verProg" data-id="${en.exId}">Ver progressão</button></div>`;
     }
-    h += `<input class="field" style="margin-top:10px;font-size:14px" data-note="${ei}" data-k="n-${ei}"
-      value="${esc(en.note||"")}" placeholder="Anotação: pegada, banco, número da máquina...">`;
+    h += `<textarea class="field nota" rows="1" style="margin-top:10px;font-size:14px" data-note="${ei}" data-k="n-${ei}"
+      aria-label="Anotação" placeholder="Anotação: pegada, banco...">${esc(en.note||"")}</textarea>`;
   } else {
     const extra = [en.maquina?`🔧 ${esc(en.maquina)}`:"", en.note?esc(en.note):""].filter(Boolean).join(" · ");
     if(extra) h += `<p class="muted" style="font-size:12.5px;margin-top:4px;font-style:italic">${extra}</p>`;
@@ -3781,7 +3782,7 @@ function renderFloat(){
       <header><h2 class="ellip">${esc(ex.name)}</h2><button class="btn sm" data-act="fecharMenu">Fechar</button></header>
       <div class="body">
         <label class="muted" style="font-size:12.5px">Anotação</label>
-        <input class="field" style="margin-top:6px" data-note="${ei}" value="${esc(en.note||"")}" placeholder="Pegada, altura do banco...">
+        <textarea class="field nota" rows="1" style="margin-top:6px" data-note="${ei}" aria-label="Anotação" placeholder="Pegada, altura do banco...">${esc(en.note||"")}</textarea>
 
         <label class="muted" style="font-size:12.5px;display:block;margin-top:16px">Máquina/aparelho</label>
         <p class="muted" style="font-size:12px;margin-top:2px">Compara e guarda recorde separado por máquina. Deixe em branco para não separar.</p>
@@ -4260,16 +4261,16 @@ function ultimaMaquina(exId, rotId){
 
 /* A anotação é um lembrete fixo do exercício (banco, pegada): vale a da última vez que
    ele foi feito, em qualquer dia. Apagar e concluir também vale para as próximas.
-   Antes de NOTA_FIXA_DESDE a anotação não passava adiante: campo vazio num treino
-   antigo não quer dizer "apaguei", então busca a última que foi escrita. */
-const NOTA_FIXA_DESDE = Date.UTC(2027,0,1,15,23);
+   Treino começado antes de NOTA_FIXA_DESDE (mesmo que concluído depois) não recebia a
+   anotação: campo vazio nele não quer dizer "apaguei", então busca a última escrita. */
+const NOTA_FIXA_DESDE = Date.UTC(2027,0,1,15,39);
 function ultimaNota(exId){
   for(let i=S.sessions.length-1;i>=0;i--){
     const se=S.sessions[i], ens=se.entries.filter(x=>x.exId===exId);
     if(!ens.length) continue;
-    const nota=(ens.find(x=>x.note)||{}).note;
+    const nota=ens.map(x=>typeof x.note==="string" ? x.note.trim() : "").find(Boolean);
     if(nota) return nota;
-    if((se.end||se.start)>=NOTA_FIXA_DESDE) return "";
+    if(se.start>=NOTA_FIXA_DESDE) return "";
   }
   return "";
 }
@@ -5053,7 +5054,9 @@ document.addEventListener("input", ev => {
     st[el.dataset.f]=el.value; save(); return;
   }
   if(el.dataset.note!==undefined && S.active){
-    S.active.entries[+el.dataset.note].note = el.value; save(); return;
+    const en=S.active.entries[+el.dataset.note]; if(!en) return;
+    S.active.entries.forEach(x => { if(x.exId===en.exId) x.note = el.value; });   // mesmo exercício duas vezes no dia: a anotação é uma só
+    save(); return;
   }
   if(el.dataset.maquina!==undefined && S.active){
     const en=S.active.entries[+el.dataset.maquina];
@@ -5092,7 +5095,7 @@ document.addEventListener("keydown", ev => {
   if(ev.key==="Escape" && analise){ fecharAnalise(); return; }
   if(ev.key==="Escape" && videoEx){ videoEx=null; desenharVideo(); return; }
   if(ev.key==="Escape" && (picker||sheetText||exMenu!==null||progSheet||dialogo||progGer||moverRot||exEdit||resumoEx!==null||resumoFC||formCardio||assistente||formMed||cfgMed||formRef||cfgDieta||formPlano)){ resumoFC=null; picker=null; sheetText=null; exMenu=null; progSheet=null; dialogo=null; progGer=null; moverRot=null; exEdit=null; resumoEx=null; formCardio=null; assistente=null; formMed=null; cfgMed=false; formRef=null; cfgDieta=null; formPlano=null; renderFloat(); }
-  if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && !videoEx && !analise && document.activeElement && document.activeElement.tagName!=="INPUT"){
+  if(S.active && naSessao && modo()==="foco" && !picker && exMenu===null && !progSheet && !videoEx && !analise && document.activeElement && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)){
     if(ev.key==="ArrowLeft" && focoIdx>0){ focoIdx--; render(); }
     if(ev.key==="ArrowRight" && focoIdx<S.active.entries.length-1){ focoIdx++; render(); }
   }
