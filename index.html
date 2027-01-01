@@ -4263,7 +4263,7 @@ function ultimaMaquina(exId, rotId){
    ele foi feito, em qualquer dia. Apagar e concluir também vale para as próximas.
    Treino começado antes de NOTA_FIXA_DESDE (mesmo que concluído depois) não recebia a
    anotação: campo vazio nele não quer dizer "apaguei", então busca a última escrita. */
-const NOTA_FIXA_DESDE = Date.UTC(2027,0,1,15,33);
+const NOTA_FIXA_DESDE = Date.UTC(2027,0,1,15,39);
 function ultimaNota(exId){
   for(let i=S.sessions.length-1;i>=0;i--){
     const se=S.sessions[i], ens=se.entries.filter(x=>x.exId===exId);
