@@ -49,5 +49,25 @@ const item=exId=>({exId,sets:2,reps:"",rest:90});
   // 8) seta do teclado dentro da anotação não troca de exercício
   campo().focus(); w.document.activeElement.dispatchEvent(new w.KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
   t(I("focoIdx")===0 || I("S.active.entries.length")===1,"seta dentro do campo fica no campo ("+I("focoIdx")+")");
+  // 9) escrita sem marcar série: concluir, descartar e reabrir o app mantêm
+  await abrir({});
+  iniciar(); I("focoIdx=1; render()"); digitar(w,campo(1),"pino 8"); feita(0); I("finish()"); await esperar(30); iniciar();
+  t(nota(1)==="pino 8","anotação de exercício sem série marcada fica");
+  digitar(w,campo(0),"banco 2"); I("S.active=null; save()"); iniciar();
+  t(nota(0)==="banco 2","descartar o treino não perde a anotação");
+  w.dispatchEvent(new w.Event("pagehide")); w.close(); w=build(true).window; await esperar(300);
+  t(nota(0)==="banco 2" && nota(1)==="pino 8","reabrir no meio do treino mantém");
+  // 10) backup leva e devolve; apagar o treino do histórico não apaga a anotação
+  const bk=I("backupText()"); I("S.sessions=[]; guardarNota('crucifixo',''); importFromText("+JSON.stringify(bk)+")");
+  t(I("S.notas.crucifixo")==="pino 8","backup restaura a anotação");
+  I("S.sessions=[]; S.active=null"); iniciar(); t(nota(1)==="pino 8","não depende do histórico");
+  // 11) treino livre: exercício adicionado traz a anotação; nome estranho não quebra
+  I("newSession(null); S.active.entries.push({exId:'crucifixo',rest:90,reps:'',note:notaDoEx('crucifixo'),maquina:'',sets:novasSeries('crucifixo')})");
+  t(nota(0)==="pino 8" && I("notaDoEx('constructor')")==="","treino livre e chave herdada");
+  // 12) S.notas corrompido no backup
+  await abrir({notas:{supino_reto:5,crucifixo:"  ",puxada_pegada_neutra:"fechada"}});
+  t(JSON.stringify(I("S.notas"))==='{"puxada_fechada":"fechada"}',"notas inválidas saem e nome antigo é convertido ("+JSON.stringify(I("S.notas"))+")");
+  await abrir({notas:[],sessions:[se("s1",ANTES,[ent("supino_reto","banco 3")])]});
+  t(I("S.notas.supino_reto")==="banco 3","notas em formato errado: refaz pelo histórico");
   fim();
 })();

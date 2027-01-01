@@ -26,6 +26,7 @@ Tudo num objeto `S`, salvo como JSON na chave `treino:v1` (localStorage, com có
 - `cardio[]` — `{id, tipo, min, km, intensidade, nota, t}`.
 - `medidas[]` — registros corporais `{id, t, valores:{peso, gordura, cintura, braco | braco_d, braco_e, ...}}`. Quais medidas aparecem e se braço/coxa/panturrilha são medidos dos dois lados fica em `meta.medidasCfg`.
 - `active` — treino em andamento (mesma forma de sessão, com `sets[].tipo`, `sug`, `skipped`).
+- `notas` — anotação de cada exercício, `{exId: texto}`.
 - `custom[]` — exercícios criados pelo usuário, `{id, name, muscle}`.
 - `meta` — preferências: `tema`, `modo` (foco/lista), `aba`, `semResumo`, controle de backup.
 
@@ -59,7 +60,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 - **Foto da refeição:** API Gemini com a chave do próprio Rubem, em `localStorage` `treino:gemini` (fora de `S` e do backup). Modelo padrão em `IA_MODELO`, trocável em Ajustar dieta.
 - **FC:** leituras em `S.active.fc` `[t,bpm]`; ao concluir vira `se.fc={m,x,n,p}` com gráfico. Sessões antigas podem ter só `fcMedia/fcMax/fcMin`.
 - **Observação do dia:** `routines[].items[].obs` (até 200), escrita no editor do dia; o treino copia para `active.entries[].obs` só para mostrar (📌). Não confundir com `note` (anotação feita durante o treino).
-- **Anotação fixa** (01/01/2027, pedido do Rubem): `note` passa para os próximos treinos do exercício, em qualquer dia, sem rótulo "última vez"; apagar e concluir vale dali em diante (`ultimaNota`). `NOTA_FIXA_DESDE` separa, pelo **início** do treino, os antigos, em que campo vazio não significa apagado. Mesmo exercício duas vezes no dia tem uma anotação só. Anotação escrita em exercício sem série marcada se perde ao concluir (ele não entra no histórico). O Histórico não mostra a anotação.
+- **Anotação fixa** (01/01/2027, pedido do Rubem): é do **exercício**, em `S.notas` (`{exId: texto}`), gravada ao digitar (`guardarNota`), lida por `notaDoEx`; aparece em todo treino, sem rótulo "última vez", até ser mudada ou apagada, mesmo sem série marcada ou com o treino descartado. Sem `S.notas` (1ª abertura, backup antigo) `migrar()` monta pelo histórico (`notasDoHistorico`). `entries[].note` continua salvo no treino só como cópia; o Histórico não mostra.
 - **O Rubem usa sempre o app da casca (decisão de 23/12/2026):** pensar e testar as funções para ela, não para o Chrome/PWA. O que a página não conseguir sozinha no WebView é ajuste na casca.
 - **Casca:** está em `casca/` (outra sessão cuida); mexer ali gera APK novo pelo Actions. Pendências da casca em `PENDENTE_CASCA.md`.
 
@@ -71,7 +72,7 @@ A função `migrar()` roda em toda abertura e em toda restauração de backup; q
 
 Pasta `testes/`. Para rodar: `npm install jsdom` e depois `sh testes/rodar.sh`.
 
-- 57 arquivos `test_*.js` (928 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
+- 57 arquivos `test_*.js` (936 verificações) + `fuzz.js` (cliques aleatórios checando erro e integridade dos dados) + `escala.js` (desempenho com ~1,5 ano de histórico) + `telas.py` (screenshots reais via Playwright/Chromium, se disponível).
 - Todo teste falha se o app escrever erro no console.
 - Armadilhas conhecidas do harness: o app **recria o DOM** a cada `render()`, então nunca guarde referência de elemento entre ações; o `✓` **alterna**, então não marque de novo séries já feitas; `build()` zera o armazenamento, use `build(true)` para simular reabrir o app; o app grava com **350 ms de atraso**, então para ler `mem` force a gravação (`w.dispatchEvent(new w.Event("pagehide"))`) e, com vários cenários no mesmo arquivo, feche a janela (`w.close()`) ao fim de cada um — senão ela grava por cima do cenário seguinte.
 
