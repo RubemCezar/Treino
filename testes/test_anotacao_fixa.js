@@ -18,7 +18,7 @@ const ent=(exId,note)=>({exId,note,maquina:"",sets:[{w:10,r:10,done:true}]});
   iniciar("r1"); t(notas()==="banco 3","anotação antiga aparece, mesmo com treino depois sem ela ("+notas()+")");
   concluir(); await esperar(30);
   iniciar("r2"); t(notas()==="banco 3","vale também em outro dia");
-  I("S.active.entries[0].note=''"); concluir(); await esperar(30);
+  I("guardarNota('supino_reto','')"); concluir(); await esperar(30);
   iniciar("r1"); t(notas()==="","apagada, não volta ("+notas()+")");
   I("trocarExercicio(0,'crucifixo')"); t(notas()==="pino 5","trocar o exercício traz a anotação do novo");
   I("trocarExercicio(0,'supino_reto')"); t(notas()==="","e não leva a do anterior");

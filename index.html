@@ -1512,6 +1512,14 @@ function migrar(){
     se.entries=out;
   });
   if(S.active) S.active.entries.forEach(en => { if(ALIAS_EX[en.exId]) en.exId=ALIAS_EX[en.exId]; });
+  // anotação de cada exercício (S.notas); sem ela, vem do histórico
+  if(!obj(S.notas) || Array.isArray(S.notas)) S.notas = notasDoHistorico();
+  Object.keys(S.notas).forEach(k => {
+    const v=S.notas[k], alvo=ALIAS_EX[k];
+    if(typeof v!=="string" || !v.trim()){ delete S.notas[k]; return; }
+    if(alvo){ if(!S.notas[alvo]) S.notas[alvo]=v; delete S.notas[k]; }
+  });
+  if(S.active) S.active.entries.forEach(en => { en.note = notaDoEx(en.exId); });
   // programas: cada treino salvo pertence a um; o histórico antigo entra no primeiro
   if(!Array.isArray(S.programas)) S.programas=[];
   S.programas = S.programas.filter(p => obj(p) && p.id && typeof p.nome==="string" && p.nome.trim());
@@ -4259,20 +4267,30 @@ function ultimaMaquina(exId, rotId){
   return "";
 }
 
-/* A anotação é um lembrete fixo do exercício (banco, pegada): vale a da última vez que
-   ele foi feito, em qualquer dia. Apagar e concluir também vale para as próximas.
-   Treino começado antes de NOTA_FIXA_DESDE (mesmo que concluído depois) não recebia a
-   anotação: campo vazio nele não quer dizer "apaguei", então busca a última escrita. */
+/* A anotação é do exercício, não do treino: fica em S.notas[exId], gravada ao digitar,
+   e aparece em todo treino que tenha o exercício até ser mudada ou apagada. */
+const notaDoEx = exId => Object.prototype.hasOwnProperty.call(S.notas||{}, exId) ? S.notas[exId] : "";
+function guardarNota(exId, v){
+  if(v.trim()) S.notas[exId]=v; else delete S.notas[exId];
+  if(S.active) S.active.entries.forEach(x => { if(x.exId===exId) x.note=v; });
+}
+/* Só na 1ª abertura sem S.notas (ou backup antigo): monta a partir dos treinos feitos, a mais
+   recente de cada exercício. Campo vazio só quer dizer "apaguei" em treino começado depois de
+   NOTA_FIXA_DESDE; antes disso a anotação não passava de um treino para o outro. */
 const NOTA_FIXA_DESDE = Date.UTC(2027,0,1,15,39);
-function ultimaNota(exId){
+function notasDoHistorico(){
+  const notas={}, vistos=new Set();
+  const ver=(en, vale) => {
+    const v=typeof en.note==="string" ? en.note.trim() : "";
+    if(vistos.has(en.exId) || (!v && !vale)) return;
+    vistos.add(en.exId); if(v) notas[en.exId]=v;
+  };
+  if(S.active) S.active.entries.forEach(en => ver(en,false));
   for(let i=S.sessions.length-1;i>=0;i--){
-    const se=S.sessions[i], ens=se.entries.filter(x=>x.exId===exId);
-    if(!ens.length) continue;
-    const nota=ens.map(x=>typeof x.note==="string" ? x.note.trim() : "").find(Boolean);
-    if(nota) return nota;
-    if(se.start>=NOTA_FIXA_DESDE) return "";
+    const se=S.sessions[i], cheias=se.entries.filter(en => typeof en.note==="string" && en.note.trim());
+    cheias.concat(se.entries).forEach(en => ver(en, se.start>=NOTA_FIXA_DESDE));
   }
-  return "";
+  return notas;
 }
 
 /* Trocar o exercício (ex.: máquina ocupada): a máquina e as sugestões eram do
@@ -4282,7 +4300,7 @@ function trocarExercicio(i, novoId){
   if(cron && en.sets.includes(cron.st)) cronLargar();
   if(porTempo(en.exId)!==porTempo(novoId)) en.sets.forEach(st => { if(!st.done){ st.w=""; st.r=""; } });   // segundos não viram repetições
   en.exId=novoId; delete en.obs;   // a observação era do outro exercício
-  en.note = ultimaNota(novoId);
+  en.note = notaDoEx(novoId);
   en.maquina = S.active.routineId ? ultimaMaquina(novoId, S.active.routineId) : "";
   recalcularSugestoes(en, S.active.routineId);
 }
@@ -4310,7 +4328,7 @@ function newSession(routine){
       sets.push(st);
     }
     const maq = routine && routine.id ? ultimaMaquina(it.exId, routine.id) : "";
-    const entry = {exId:it.exId, rest:it.rest===0?0:(it.rest||90), reps:it.reps||"", note:ultimaNota(it.exId), maquina:maq, sets};
+    const entry = {exId:it.exId, rest:it.rest===0?0:(it.rest||90), reps:it.reps||"", note:notaDoEx(it.exId), maquina:maq, sets};
     if(it.obs) entry.obs = it.obs;   // observação do dia: só para ler durante o treino
     recalcularSugestoes(entry, routine ? routine.id : null);
     return entry;
@@ -4339,7 +4357,7 @@ function retomarTreino(id){
     const i=plano.findIndex(x=>x && x.exId===feito.exId);
     const en=i>=0 ? plano[i] : {exId:feito.exId, rest:90, reps:"", note:"", maquina:"", sets:[]};
     if(i>=0) plano[i]=null;
-    en.note=feito.note||""; en.maquina=feito.maquina||"";
+    en.note=notaDoEx(feito.exId); en.maquina=feito.maquina||"";
     const usadas=new Set();
     (feito.sets||[]).forEach(s => {
       const st={w:num(s.w)?pesoTxt(num(s.w)):"", r:num(s.r)?String(num(s.r)):"", done:true, sug:null};
@@ -4888,7 +4906,7 @@ document.addEventListener("click", ev => {
       }
       if(picker.mode==="swap"){ trocarExercicio(picker.i, id); }
       else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:id,sets:3,reps:repsPadrao(id),rest:90}); }
-      else { S.active.entries.push({exId:id, rest:90, reps:"", note:ultimaNota(id), maquina:"", sets:novasSeries(id)}); focoIdx=S.active.entries.length-1; }
+      else { S.active.entries.push({exId:id, rest:90, reps:"", note:notaDoEx(id), maquina:"", sets:novasSeries(id)}); focoIdx=S.active.entries.length-1; }
       picker=null; save(); render(); break;
     case "newEx": { const nome=(picker.q||"").trim(); if(!nome) break;
       picker.novo = nome.charAt(0).toUpperCase()+nome.slice(1); renderFloat(); break; }
@@ -4904,7 +4922,7 @@ document.addEventListener("click", ev => {
       S.custom.push(ex);
       if(picker.mode==="swap"){ trocarExercicio(picker.i, ex.id); }
       else if(picker.mode==="routine"){ const r=S.routines.find(x=>x.id===editingId); r.items.push({exId:ex.id,sets:3,reps:repsPadrao(ex.id),rest:90}); }
-      else { S.active.entries.push({exId:ex.id, rest:90, reps:"", note:ultimaNota(ex.id), maquina:"", sets:novasSeries(ex.id)}); focoIdx=S.active.entries.length-1; }
+      else { S.active.entries.push({exId:ex.id, rest:90, reps:"", note:notaDoEx(ex.id), maquina:"", sets:novasSeries(ex.id)}); focoIdx=S.active.entries.length-1; }
       picker=null; save(); render(); toast("Exercício criado em "+t.dataset.m+"."); break; }
     case "start": { const r=S.routines.find(x=>x.id===id); if(S.active){ toast("Conclua ou descarte o treino atual."); view="treinar"; render(); break;} newSession(r); break; }
     case "repeat": { const s=S.sessions.find(x=>x.id===id); if(!s || doArquivado(s)) break;
@@ -5055,7 +5073,7 @@ document.addEventListener("input", ev => {
   }
   if(el.dataset.note!==undefined && S.active){
     const en=S.active.entries[+el.dataset.note]; if(!en) return;
-    S.active.entries.forEach(x => { if(x.exId===en.exId) x.note = el.value; });   // mesmo exercício duas vezes no dia: a anotação é uma só
+    guardarNota(en.exId, el.value);
     save(); return;
   }
   if(el.dataset.maquina!==undefined && S.active){
